@@ -1563,7 +1563,13 @@ function syncPantallaLibre(){
   if(a && (['INPUT','TEXTAREA','SELECT'].includes(a.tagName) || a.isContentEditable)) return false;
   if(document.querySelector('.open, #modal-coincidencias')) return false;
   const ovs=document.querySelectorAll('[id$="-ov"],[id$="-overlay"],[id$="Overlay"],[id$="-modal"]');
-  for(const o of ovs){ if(o.offsetParent!==null || (o.style && (o.style.display==='flex'||o.style.display==='block'))) return false; }
+  for(const o of ovs){
+    if(o.id==='sync-block') continue;
+    const cs = getComputedStyle(o);
+    const visible = o.isConnected && cs.display!=='none' && cs.visibility!=='hidden'
+                 && cs.pointerEvents!=='none' && parseFloat(cs.opacity||'1')>0;
+    if(visible) return false; // ventana abierta (fijas con clase "open" o creadas al vuelo)
+  }
   return true;
 }
 
@@ -1600,6 +1606,8 @@ async function _syncGuardarAhora(docId, intento=0){
   const ad = SYNC.adapters[docId];
   const local = syncLimpiar(ad.get());
   const base = SYNC.base[docId];
+  // Sin cambios respecto a lo último sincronizado: no se lee ni se escribe nada (ahorra cupo y transferencia)
+  if(base!==undefined && _syncEq(local, base) && !SYNC.dirty[docId]) return true;
   const ref = db.collection(FS_COL).doc(docId);
   let resultado, revNueva, conflictos=[];
   try{
@@ -1711,6 +1719,41 @@ async function syncRegistrarActividad(tipo, descripcion){
     });
   }catch(e){ console.warn('[Actividad] Error:', e); syncRegistrarError('actividad', e); }
 }
+// Confirmación propia (no usa confirm() del navegador). opciones: [{id, texto, marcado}]
+function syncConfirmar({titulo, texto, botonOk='Continuar', peligro=true, opciones=null}, alAceptar){
+  _syncCss();
+  const prev=document.getElementById('sync-confirm-overlay'); if(prev) prev.remove();
+  const ov=document.createElement('div'); ov.id='sync-confirm-overlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:100001;background:rgba(15,20,40,.6);display:flex;align-items:center;justify-content:center;font-family:\'DM Sans\',system-ui,sans-serif';
+  const c=document.createElement('div'); c.style.cssText='background:#fff;color:#14182C;border-radius:14px;padding:24px 26px;max-width:480px;width:calc(100% - 40px);box-shadow:0 12px 40px rgba(0,0,0,.25)';
+  const h=document.createElement('h3'); h.style.cssText='margin:0 0 10px;font-size:16px'; h.textContent=titulo; c.appendChild(h);
+  String(texto).split('\n').forEach(par=>{ const p=document.createElement('p'); p.style.cssText='margin:0 0 10px;font-size:13px;line-height:1.5;color:#444'; p.textContent=par; c.appendChild(p); });
+  const checks=[];
+  if(opciones&&opciones.length){
+    const box=document.createElement('div'); box.style.cssText='margin:6px 0 14px;display:flex;flex-direction:column;gap:6px;font-size:13px';
+    opciones.forEach(o=>{ const l=document.createElement('label'); l.style.cssText='display:flex;gap:8px;align-items:center;cursor:pointer';
+      const i=document.createElement('input'); i.type='checkbox'; i.checked=!!o.marcado; i.dataset.id=o.id; checks.push(i);
+      l.appendChild(i); l.appendChild(document.createTextNode(o.texto)); box.appendChild(l); });
+    c.appendChild(box);
+  }
+  const fila=document.createElement('div'); fila.style.cssText='display:flex;gap:10px;justify-content:flex-end;margin-top:8px';
+  const no=document.createElement('button'); no.textContent='Cancelar'; no.style.cssText='background:#eee;color:#333;border:none;border-radius:8px;padding:9px 18px;cursor:pointer;font-weight:600';
+  const si=document.createElement('button'); si.textContent=botonOk; si.style.cssText='background:'+(peligro?'#A32D2D':'#7E84F2')+';color:#fff;border:none;border-radius:8px;padding:9px 18px;cursor:pointer;font-weight:600';
+  no.onclick=()=>ov.remove();
+  si.onclick=()=>{ const elegidas=checks.filter(i=>i.checked).map(i=>i.dataset.id); ov.remove(); alAceptar(elegidas); };
+  fila.appendChild(no); fila.appendChild(si); c.appendChild(fila); ov.appendChild(c); document.body.appendChild(ov);
+  no.focus();
+}
+// Última actividad registrada (opcionalmente de un usuario cuyo correo empieza por "prefijo")
+async function syncUltimaActividad(prefijo){
+  try{
+    const snap=await db.collection(FS_COL).doc('actividad').get({source:'server'});
+    const ev=(snap.exists?(snap.data().eventos||[]):[]).filter(e=>!prefijo || String(e.usuario||'').toLowerCase().startsWith(prefijo.toLowerCase()));
+    ev.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+    return {ultima: ev[0]||null, cantidad: ev.length, eventos: ev};
+  }catch(e){ return {ultima:null, cantidad:0, eventos:[]}; }
+}
+function syncFechaLegible(iso){ try{ const d=new Date(iso); return isNaN(d)?String(iso||'desconocida'):d.toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}); }catch(_){ return String(iso); } }
 // ═══════════════════════════ fin SYNC SEGURO ══════════════════════
 
 // ── Adaptadores IT HUB: cómo leer/escribir cada documento en memoria ──
@@ -1722,17 +1765,21 @@ function _demandaDesdeLista(lista){
     if(base){ if(Object.keys(clean).some(k=>clean[k]!==base[k])) overrides[clean._id]=clean; }
     else custom.push(clean);
   });
-  return {overrides,custom};
+  // Iniciativas base eliminadas: se recuerdan para que no reaparezcan al recargar
+  const presentes=new Set(lista.map(d=>d._id));
+  const eliminadas=DATOS_BASE.filter(b=>!presentes.has(b._id)).map(b=>b._id);
+  return {overrides,custom,eliminadas};
 }
 function _demandaALista(dem){
-  const {overrides={},custom=[]}=dem||{};
-  const result=DATOS_BASE.map(d=>{const ov=overrides[d._id];return ov?{...d,...ov}:{...d};});
+  const {overrides={},custom=[],eliminadas=[]}=dem||{};
+  const fuera=new Set(eliminadas);
+  const result=DATOS_BASE.filter(d=>!fuera.has(d._id)).map(d=>{const ov=overrides[d._id];return ov?{...d,...ov}:{...d};});
   custom.forEach(d=>{if(!result.some(r=>r._id===d._id))result.push(d);});
   return result;
 }
 syncRegistrar('demanda',   {label:'Demanda',
   get:()=>_demandaDesdeLista(DATOS),
-  set:d=>{ _cache.demanda={overrides:d.overrides||{},custom:d.custom||[]}; const f=loadFromStorage(); DATOS.length=0; f.forEach(x=>DATOS.push(x)); },
+  set:d=>{ _cache.demanda={overrides:d.overrides||{},custom:d.custom||[],eliminadas:d.eliminadas||[]}; const f=loadFromStorage(); DATOS.length=0; f.forEach(x=>DATOS.push(x)); },
   norm:d=>_demandaDesdeLista(_demandaALista(d))});
 syncRegistrar('tareas',    {label:'Tareas',       get:()=>({items:_cache.tareas||[]}),     set:d=>{_cache.tareas=d.items||[];}});
 syncRegistrar('diario',    {label:'Diario',       get:()=>({items:_cache.diario||[]}),     set:d=>{_cache.diario=d.items||[];}});
@@ -1944,6 +1991,7 @@ async function _crearProyectoEnMaestro(d, datosMaestroObsoleto, ingdataObsoleto)
     return;
   }
   if(yaExistia){ syncAviso('Esta iniciativa ya estaba escalada a IA Aplicada (proyecto: "'+yaExistia.req+'").', 'warn'); }
+  d = DATOS.find(x=>x._id===d._id) || d; // la lista pudo actualizarse con cambios de otros durante la espera
   d.escalado_a = 'IA Aplicada';
   saveToStorage();
   if(!yaExistia) registrarActividad('escalamiento', 'Iniciativa escalada a IA Aplicada: "'+d.req+'"');
@@ -1973,6 +2021,7 @@ async function _vincularProyectoExistente(d, proyExistente, datosMaestroObsoleto
     return;
   }
   if(!encontrado){ syncAviso('Ese proyecto ya no existe en el Maestro (alguien lo eliminó). Vuelve a escalar la iniciativa.', 'warn', null, 0); return; }
+  d = DATOS.find(x=>x._id===d._id) || d;
   d.escalado_a = 'IA Aplicada';
   saveToStorage();
   registrarActividad('escalamiento', 'Iniciativa vinculada a proyecto existente en IA Aplicada: "'+proyExistente.req+'"');
@@ -2114,7 +2163,7 @@ async function initFirestore(){
     }
     if(!syncVerificarVersion(docs.config)) throw new Error('versión desactualizada');
     const L = id => docs[id] ? syncLimpiar(_syncSinV(docs[id])) : undefined;
-    const dem=L('demanda'); _cache.demanda={overrides:dem.overrides||{},custom:dem.custom||[]};
+    const dem=L('demanda'); _cache.demanda={overrides:dem.overrides||{},custom:dem.custom||[],eliminadas:dem.eliminadas||[]};
     if(L('tareas'))     _cache.tareas     =L('tareas').items||[];
     if(L('diario'))     _cache.diario     =L('diario').items||[];
     if(L('macro'))      _cache.macro      =L('macro').items||[];
@@ -2270,7 +2319,8 @@ function saveToStorage(){
 }
 
 function loadFromStorage(){
-  const base=DATOS_BASE.map(d=>({...d}));
+  const fuera=new Set((_cache.demanda&&_cache.demanda.eliminadas)||[]);
+  const base=DATOS_BASE.filter(d=>!fuera.has(d._id)).map(d=>({...d}));
   const {overrides={},custom=[]}=_cache.demanda;
   const result=base.map(d=>{const ov=overrides[d._id];return ov?{...d,...ov}:d;});
   custom.forEach(d=>{if(!result.some(r=>r._id===d._id))result.push(d);});
@@ -2621,7 +2671,7 @@ document.querySelectorAll(".filter-btn[data-filter]").forEach(btn=>{
     update();
   });
 });
-document.getElementById("searchInput").addEventListener("input",e=>{searchQ=e.target.value.trim();update();});
+document.getElementById("searchInput").addEventListener("input",e=>{searchQ=syncNeutralizar(e.target.value.trim());update();});
 // Track which view category we're in to reset filters on switch
 const VIEWS_DEMANDA = ["table","macro","matrix","ejecutivo","tareas","productividad","infra"];
 const VIEWS_PROYECTOS = ["proyectos"];
@@ -3135,28 +3185,44 @@ function importarDatos(event){
 
       // Formato completo v2
       if(raw && typeof raw === 'object' && !Array.isArray(raw) && raw.version === "levapan_v2" && Array.isArray(raw.datos)){
-        const datos = raw.datos;
-        // Auto-proceed on import (user already chose the file)
-        DATOS = datos.map(d => ({...d}));
-        saveToStorage();
-        if(raw.ef)     saveEF(raw.ef);
-        if(raw.tareas) saveTareas(raw.tareas);
-        if(raw.diario) saveDiario(raw.diario);
-        if(raw.pmo)    savePMO(raw.pmo);
-        if(raw.macro)      saveMacro(raw.macro);
-        if(raw.macroData)  saveMacroData(raw.macroData);
-        if(raw.infra)      saveInfra(raw.infra);
-        registrarActividad("importacion",`Datos importados desde respaldo (${new Date().toLocaleDateString("es-CO")})`);
-        update();
-        alert('Respaldo enviado. Si alguna parte no se pudo guardar, verás un aviso en rojo.');
+        const MOD=[['datos','Demanda (iniciativas)'],['tareas','Tareas'],['diario','Diario'],['pmo','Proyectos (PMO)'],['ef','Esfuerzo'],['macro','Macroprocesos'],['macroData','Procesos'],['infra','Infraestructura']];
+        const presentes=MOD.filter(([k])=>raw[k]);
+        syncUltimaActividad('').then(({ultima})=>{
+          const fArchivo = raw.fecha ? syncFechaLegible(raw.fecha) : 'sin fecha';
+          const masNuevo = ultima && raw.fecha && String(ultima.fecha) > String(raw.fecha);
+          syncConfirmar({
+            titulo:'Restaurar desde un respaldo',
+            texto:'Respaldo del '+fArchivo+'\nLos módulos que marques se reemplazarán por completo con el contenido del archivo.'
+              +(masNuevo ? '\n⚠️ La base tiene cambios más recientes que el respaldo (último: '+syncFechaLegible(ultima.fecha)+', '+(ultima.usuario||'')+'). Todo lo registrado después del '+fArchivo+' en los módulos marcados se perderá.' : '')
+              +'\nMarca solo los módulos que realmente necesitas recuperar.',
+            botonOk:'Reemplazar módulos marcados',
+            opciones: presentes.map(([k,t])=>({id:k, texto:t, marcado:false}))
+          }, elegidas=>{
+            if(!elegidas.length){ syncAviso('No se restauró nada: no marcaste ningún módulo.', 'info'); return; }
+            const usa=k=>elegidas.includes(k);
+            if(usa('datos'))     { DATOS = raw.datos.map(d => ({...d})); saveToStorage(); }
+            if(usa('ef'))        saveEF(raw.ef);
+            if(usa('tareas'))    saveTareas(raw.tareas);
+            if(usa('diario'))    saveDiario(raw.diario);
+            if(usa('pmo'))       savePMO(raw.pmo);
+            if(usa('macro'))     saveMacro(raw.macro);
+            if(usa('macroData')) saveMacroData(raw.macroData);
+            if(usa('infra'))     saveInfra(raw.infra);
+            const nombres=presentes.filter(([k])=>usa(k)).map(([,t])=>t).join(', ');
+            registrarActividad("importacion",`Respaldo del ${fArchivo} restaurado en: ${nombres}`);
+            update();
+            syncAviso('Respaldo enviado para: '+nombres+'. Si alguna parte no se pudo guardar, verás un aviso en rojo.', 'info');
+          });
+        });
 
       // Formato legado: array directo
       } else if(Array.isArray(raw)){
-        // Auto-proceed on legacy import
-        DATOS = raw.map(d => ({...d}));
-        saveToStorage();
-        update();
-        alert('Iniciativas cargadas. Para incluir todos los modulos, exporta desde el dashboard actualizado.');
+        syncConfirmar({titulo:'Cargar iniciativas (formato antiguo)', texto:'Este archivo solo trae iniciativas, sin fecha. Se reemplazará toda la Demanda con su contenido y se perderán los cambios hechos después de generarlo.', botonOk:'Reemplazar Demanda'}, ()=>{
+          DATOS = raw.map(d => ({...d}));
+          saveToStorage();
+          update();
+          syncAviso('Iniciativas cargadas.', 'info');
+        });
 
       } else {
         throw new Error('El archivo no tiene un formato reconocido.');

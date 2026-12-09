@@ -865,7 +865,13 @@ function syncPantallaLibre(){
   if(a && (['INPUT','TEXTAREA','SELECT'].includes(a.tagName) || a.isContentEditable)) return false;
   if(document.querySelector('.open, #modal-coincidencias')) return false;
   const ovs=document.querySelectorAll('[id$="-ov"],[id$="-overlay"],[id$="Overlay"],[id$="-modal"]');
-  for(const o of ovs){ if(o.offsetParent!==null || (o.style && (o.style.display==='flex'||o.style.display==='block'))) return false; }
+  for(const o of ovs){
+    if(o.id==='sync-block') continue;
+    const cs = getComputedStyle(o);
+    const visible = o.isConnected && cs.display!=='none' && cs.visibility!=='hidden'
+                 && cs.pointerEvents!=='none' && parseFloat(cs.opacity||'1')>0;
+    if(visible) return false; // ventana abierta (fijas con clase "open" o creadas al vuelo)
+  }
   return true;
 }
 
@@ -902,6 +908,8 @@ async function _syncGuardarAhora(docId, intento=0){
   const ad = SYNC.adapters[docId];
   const local = syncLimpiar(ad.get());
   const base = SYNC.base[docId];
+  // Sin cambios respecto a lo último sincronizado: no se lee ni se escribe nada (ahorra cupo y transferencia)
+  if(base!==undefined && _syncEq(local, base) && !SYNC.dirty[docId]) return true;
   const ref = db.collection(FS_COL).doc(docId);
   let resultado, revNueva, conflictos=[];
   try{
@@ -1013,6 +1021,41 @@ async function syncRegistrarActividad(tipo, descripcion){
     });
   }catch(e){ console.warn('[Actividad] Error:', e); syncRegistrarError('actividad', e); }
 }
+// Confirmación propia (no usa confirm() del navegador). opciones: [{id, texto, marcado}]
+function syncConfirmar({titulo, texto, botonOk='Continuar', peligro=true, opciones=null}, alAceptar){
+  _syncCss();
+  const prev=document.getElementById('sync-confirm-overlay'); if(prev) prev.remove();
+  const ov=document.createElement('div'); ov.id='sync-confirm-overlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:100001;background:rgba(15,20,40,.6);display:flex;align-items:center;justify-content:center;font-family:\'DM Sans\',system-ui,sans-serif';
+  const c=document.createElement('div'); c.style.cssText='background:#fff;color:#14182C;border-radius:14px;padding:24px 26px;max-width:480px;width:calc(100% - 40px);box-shadow:0 12px 40px rgba(0,0,0,.25)';
+  const h=document.createElement('h3'); h.style.cssText='margin:0 0 10px;font-size:16px'; h.textContent=titulo; c.appendChild(h);
+  String(texto).split('\n').forEach(par=>{ const p=document.createElement('p'); p.style.cssText='margin:0 0 10px;font-size:13px;line-height:1.5;color:#444'; p.textContent=par; c.appendChild(p); });
+  const checks=[];
+  if(opciones&&opciones.length){
+    const box=document.createElement('div'); box.style.cssText='margin:6px 0 14px;display:flex;flex-direction:column;gap:6px;font-size:13px';
+    opciones.forEach(o=>{ const l=document.createElement('label'); l.style.cssText='display:flex;gap:8px;align-items:center;cursor:pointer';
+      const i=document.createElement('input'); i.type='checkbox'; i.checked=!!o.marcado; i.dataset.id=o.id; checks.push(i);
+      l.appendChild(i); l.appendChild(document.createTextNode(o.texto)); box.appendChild(l); });
+    c.appendChild(box);
+  }
+  const fila=document.createElement('div'); fila.style.cssText='display:flex;gap:10px;justify-content:flex-end;margin-top:8px';
+  const no=document.createElement('button'); no.textContent='Cancelar'; no.style.cssText='background:#eee;color:#333;border:none;border-radius:8px;padding:9px 18px;cursor:pointer;font-weight:600';
+  const si=document.createElement('button'); si.textContent=botonOk; si.style.cssText='background:'+(peligro?'#A32D2D':'#7E84F2')+';color:#fff;border:none;border-radius:8px;padding:9px 18px;cursor:pointer;font-weight:600';
+  no.onclick=()=>ov.remove();
+  si.onclick=()=>{ const elegidas=checks.filter(i=>i.checked).map(i=>i.dataset.id); ov.remove(); alAceptar(elegidas); };
+  fila.appendChild(no); fila.appendChild(si); c.appendChild(fila); ov.appendChild(c); document.body.appendChild(ov);
+  no.focus();
+}
+// Última actividad registrada (opcionalmente de un usuario cuyo correo empieza por "prefijo")
+async function syncUltimaActividad(prefijo){
+  try{
+    const snap=await db.collection(FS_COL).doc('actividad').get({source:'server'});
+    const ev=(snap.exists?(snap.data().eventos||[]):[]).filter(e=>!prefijo || String(e.usuario||'').toLowerCase().startsWith(prefijo.toLowerCase()));
+    ev.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+    return {ultima: ev[0]||null, cantidad: ev.length, eventos: ev};
+  }catch(e){ return {ultima:null, cantidad:0, eventos:[]}; }
+}
+function syncFechaLegible(iso){ try{ const d=new Date(iso); return isNaN(d)?String(iso||'desconocida'):d.toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}); }catch(_){ return String(iso); } }
 // ═══════════════════════════ fin SYNC SEGURO ══════════════════════
 
 // ── Adaptadores Maestro ──
@@ -1413,7 +1456,9 @@ function importarIngenieroJSON(event, ing){
       const raw = JSON.parse(e.target.result);
       if(!raw.version||!raw.version.startsWith("levapan_eng"))
         throw new Error("Formato no reconocido.");
+      const aplicar = ()=>{
       mergeIngenieroJSON(ing, {datos:raw.datos||[],pmo:raw.pmo||{},soportes:raw.soportes||[]});
+      registrarActividad('importacion_ingeniero', 'Archivo de '+ing+' cargado ('+(raw.fecha?syncFechaLegible(raw.fecha):'sin fecha')+')');
       const card = document.getElementById("card-"+ing);
       if(card){
         card.classList.add("loaded");
@@ -1423,6 +1468,19 @@ function importarIngenieroJSON(event, ing){
           <div style="font-size:10px;color:var(--gray);margin-top:2px">${new Date(raw.fecha).toLocaleDateString('es-CO')}</div>`;
       }
       update();
+      };
+      syncUltimaActividad(ing).then(({ultima, eventos})=>{
+        const fArchivo = raw.fecha ? syncFechaLegible(raw.fecha) : 'sin fecha';
+        const posteriores = raw.fecha ? eventos.filter(e=>String(e.fecha) > String(raw.fecha)).length : eventos.length;
+        const viejo = !raw.fecha || posteriores>0;
+        syncConfirmar({
+          titulo: 'Cargar archivo de '+ing,
+          texto: 'El archivo es del '+fArchivo+' y trae '+(raw.datos||[]).length+' proyectos y '+(raw.soportes||[]).length+' soportes. Al cargarlo, los datos de '+ing+' (estado y descripción de sus proyectos, sus avances por etapa y sus soportes) quedarán como están en el archivo.'
+            + (viejo ? '\n⚠️ '+ing+' registró '+posteriores+' cambio(s) directamente en el Maestro después de esa fecha'+(ultima?' (último: '+syncFechaLegible(ultima.fecha)+')':'')+'. Si continúas, esos cambios se perderán.' : '\nNo hay cambios de '+ing+' en el Maestro posteriores al archivo.'),
+          botonOk: viejo ? 'Cargar de todas formas' : 'Cargar archivo',
+          peligro: viejo
+        }, aplicar);
+      });
     }catch(err){ alert("Error al importar "+ing+": "+err.message); }
     event.target.value = "";
   };
@@ -2366,7 +2424,7 @@ document.querySelectorAll(".filter-btn[data-filter]").forEach(btn=>{
     else if(activeSection==="soporte")renderSoporte();
   });
 });
-document.getElementById("searchInput").addEventListener("input",e=>{_searchQ=e.target.value.trim();document.getElementById("clearBtn").classList.toggle("visible",hasFilters());if(activeSection==="proyectos")update();else if(activeSection==="soporte")renderSoporte();else if(activeSection==="dashboard")renderDashboard();});
+document.getElementById("searchInput").addEventListener("input",e=>{_searchQ=syncNeutralizar(e.target.value.trim());document.getElementById("clearBtn").classList.toggle("visible",hasFilters());if(activeSection==="proyectos")update();else if(activeSection==="soporte")renderSoporte();else if(activeSection==="dashboard")renderDashboard();});
 document.getElementById("clearBtn").addEventListener("click",()=>{resetFilters();if(activeSection==="proyectos")update();else if(activeSection==="soporte")renderSoporte();else renderDashboard();});
 
 
@@ -2594,7 +2652,7 @@ document.querySelectorAll(".filter-btn[data-filter]").forEach(btn=>{
     else if(activeSection==="dashboard")renderDashboard();
   });
 });
-document.getElementById("searchInput").addEventListener("input",e=>{_searchQ=e.target.value.trim();document.getElementById("clearBtn").classList.toggle("visible",hasFilters());if(activeSection==="proyectos")update();});
+document.getElementById("searchInput").addEventListener("input",e=>{_searchQ=syncNeutralizar(e.target.value.trim());document.getElementById("clearBtn").classList.toggle("visible",hasFilters());if(activeSection==="proyectos")update();});
 document.getElementById("clearBtn").addEventListener("click",()=>{resetFilters();update();});
 
 updateHeaderDate();
