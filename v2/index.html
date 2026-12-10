@@ -5217,7 +5217,13 @@ function refrescarPanelPMO(idIni){
   if(!d) return;
   const pmo = getPMO(idIni);
   const panel = document.getElementById("pmoPanelContent");
-  if(panel) panel.innerHTML = renderPMODetail(d, pmo);
+  if(panel){
+    // Conserva la posición de desplazamiento (vertical y horizontal) al redibujar
+    const contenedores = () => [...panel.querySelectorAll('*')].filter(e=>{ const cs=getComputedStyle(e); return /(auto|scroll)/.test(cs.overflowY+' '+cs.overflowX); });
+    const pos = contenedores().map(e=>[e.scrollTop,e.scrollLeft]);
+    panel.innerHTML = renderPMODetail(d, pmo);
+    if(pos.some(p=>p[0]||p[1])){ const nuevos=contenedores(); if(nuevos.length===pos.length) nuevos.forEach((e,i)=>{ e.scrollTop=pos[i][0]; e.scrollLeft=pos[i][1]; }); }
+  }
   // También actualizar la fila en la tabla
   renderProyectos();
 }
