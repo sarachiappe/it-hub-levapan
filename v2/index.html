@@ -1720,7 +1720,8 @@ async function syncRegistrarActividad(tipo, descripcion){
   }catch(e){ console.warn('[Actividad] Error:', e); syncRegistrarError('actividad', e); }
 }
 // Confirmación propia (no usa confirm() del navegador). opciones: [{id, texto, marcado}]
-function syncConfirmar({titulo, texto, botonOk='Continuar', peligro=true, opciones=null}, alAceptar){
+// seleccion (opcional): {etiqueta, valores:[...], valor, vacio} → se entrega como 2.º argumento de alAceptar
+function syncConfirmar({titulo, texto, botonOk='Continuar', peligro=true, opciones=null, seleccion=null}, alAceptar){
   _syncCss();
   const prev=document.getElementById('sync-confirm-overlay'); if(prev) prev.remove();
   const ov=document.createElement('div'); ov.id='sync-confirm-overlay';
@@ -1736,11 +1737,21 @@ function syncConfirmar({titulo, texto, botonOk='Continuar', peligro=true, opcion
       l.appendChild(i); l.appendChild(document.createTextNode(o.texto)); box.appendChild(l); });
     c.appendChild(box);
   }
+  let sel=null;
+  if(seleccion&&seleccion.valores){
+    const l=document.createElement('label'); l.style.cssText='display:block;margin:6px 0 14px;font-size:13px;color:#444';
+    if(seleccion.etiqueta){ l.appendChild(document.createTextNode(seleccion.etiqueta)); l.appendChild(document.createElement('br')); }
+    sel=document.createElement('select'); sel.id='sync-confirm-sel'; sel.style.cssText='margin-top:6px;width:100%;padding:8px;border:1px solid #ccc;border-radius:8px;font-size:13px';
+    if(seleccion.vacio){ const o=document.createElement('option'); o.value=''; o.textContent=seleccion.vacio; sel.appendChild(o); }
+    seleccion.valores.forEach(v=>{ const o=document.createElement('option'); o.value=v; o.textContent=v; sel.appendChild(o); });
+    sel.value = seleccion.valores.includes(seleccion.valor) ? seleccion.valor : (seleccion.vacio?'':seleccion.valores[0]);
+    l.appendChild(sel); c.appendChild(l);
+  }
   const fila=document.createElement('div'); fila.style.cssText='display:flex;gap:10px;justify-content:flex-end;margin-top:8px';
   const no=document.createElement('button'); no.textContent='Cancelar'; no.style.cssText='background:#eee;color:#333;border:none;border-radius:8px;padding:9px 18px;cursor:pointer;font-weight:600';
   const si=document.createElement('button'); si.textContent=botonOk; si.style.cssText='background:'+(peligro?'#A32D2D':'#7E84F2')+';color:#fff;border:none;border-radius:8px;padding:9px 18px;cursor:pointer;font-weight:600';
   no.onclick=()=>ov.remove();
-  si.onclick=()=>{ const elegidas=checks.filter(i=>i.checked).map(i=>i.dataset.id); ov.remove(); alAceptar(elegidas); };
+  si.onclick=()=>{ const elegidas=checks.filter(i=>i.checked).map(i=>i.dataset.id); const valor=sel?sel.value:undefined; ov.remove(); alAceptar(elegidas, valor); };
   fila.appendChild(no); fila.appendChild(si); c.appendChild(fila); ov.appendChild(c); document.body.appendChild(ov);
   no.focus();
 }
@@ -2717,6 +2728,7 @@ function setView(v){
   });
 
   update();
+  try{ _mirrorActualizarEscucha(); }catch(_){ }
 }
 document.getElementById("btnTable").onclick=()=>setView("table");
 document.getElementById("btnMacro").onclick=()=>setView("macro");
@@ -4562,6 +4574,24 @@ function renderProyectos(){
 let _maestroMirror = [];
 let _maestroMirrorLoaded = false;
 
+// Arma la lista del espejo a partir de los documentos del Maestro
+function _mirrorConstruir(datos, pmoAll){
+  let items = (datos||[])
+    .filter(p=>p && p.vinculado_ithub===true)
+    .map(p=>({ proj:p, pmo: (pmoAll||{})[String(p._id)] || {etapas:{},hitos:{},equipo:[]} }));
+  // Defensivo: si por algún error quedaron dos proyectos de Maestro vinculados
+  // a la MISMA iniciativa del index, nos quedamos solo con el que tiene más
+  // avance registrado (para no mostrar renglones duplicados en el index).
+  const porIniciativa = {};
+  items.forEach(it=>{
+    const key = it.proj.escalado_desde_demanda;
+    if(key===undefined || key===null){ porIniciativa['_'+it.proj._id]=it; return; }
+    const actual = porIniciativa[key];
+    if(!actual || calcProgreso(it.pmo) >= calcProgreso(actual.pmo)) porIniciativa[key]=it;
+  });
+  return Object.values(porIniciativa);
+}
+
 async function cargarMaestroMirror(){
   try {
     const [snapDatos, snapPmo] = await Promise.all([
@@ -4570,21 +4600,7 @@ async function cargarMaestroMirror(){
     ]);
     const datos = snapDatos.exists ? syncLimpiar(snapDatos.data().datos||[]) : [];
     const pmoAll = snapPmo.exists ? syncLimpiar(snapPmo.data().pmo||{}) : {};
-    let items = datos
-      .filter(p=>p.vinculado_ithub===true)
-      .map(p=>({ proj:p, pmo: pmoAll[String(p._id)] || {etapas:{},hitos:{},equipo:[]} }));
-
-    // Defensivo: si por algún error quedaron dos proyectos de Maestro vinculados
-    // a la MISMA iniciativa del index, nos quedamos solo con el que tiene más
-    // avance registrado (para no mostrar renglones duplicados en el index).
-    const porIniciativa = {};
-    items.forEach(it=>{
-      const key = it.proj.escalado_desde_demanda;
-      if(key===undefined || key===null){ porIniciativa['_'+it.proj._id]=it; return; }
-      const actual = porIniciativa[key];
-      if(!actual || calcProgreso(it.pmo) >= calcProgreso(actual.pmo)) porIniciativa[key]=it;
-    });
-    _maestroMirror = Object.values(porIniciativa);
+    _maestroMirror = _mirrorConstruir(datos, pmoAll);
   } catch(e){
     console.warn('[Mirror] Error cargando proyectos de Maestro:', e);
     _maestroMirror = [];
@@ -4592,6 +4608,46 @@ async function cargarMaestroMirror(){
     _maestroMirrorLoaded = true;
   }
 }
+
+// ── Espejo EN VIVO: mientras se ve Proyectos o la Vista Ejecutiva (y la pestaña
+// está visible), se escuchan los cambios del Maestro. Si hay una ventana abierta
+// o alguien está escribiendo, el refresco espera a que la pantalla quede libre.
+// Al salir de esas vistas se deja de escuchar (ahorra transferencia del plan).
+const _mirrorVivo = { unsubs:[], datos:null, pmo:null, pendiente:false };
+function _mirrorDebeEscuchar(){
+  return !!(SYNC.ready && !SYNC.blocked && document.visibilityState!=='hidden'
+    && ['proyectos','ejecutivo'].includes(view));
+}
+function _mirrorActualizarEscucha(){
+  const debe = _mirrorDebeEscuchar();
+  if(debe && !_mirrorVivo.unsubs.length){
+    ['maestro_datos','maestro_pmo'].forEach(id=>{
+      const un = db.collection(FS_COL).doc(id).onSnapshot(snap=>{
+        if(snap.metadata && snap.metadata.fromCache) return;
+        const raw = snap.exists ? snap.data() : {};
+        if(id==='maestro_datos') _mirrorVivo.datos = raw.datos || [];
+        else _mirrorVivo.pmo = raw.pmo || {};
+        if(_mirrorVivo.datos && _mirrorVivo.pmo) _mirrorAplicar();
+      }, err=>{ console.warn('[Mirror] escucha', id, err); syncRegistrarError('espejo Maestro '+id, err); });
+      _mirrorVivo.unsubs.push(un);
+    });
+  } else if(!debe && _mirrorVivo.unsubs.length){
+    _mirrorVivo.unsubs.forEach(u=>{ try{ u(); }catch(_){ } });
+    _mirrorVivo.unsubs = []; _mirrorVivo.datos = null; _mirrorVivo.pmo = null; _mirrorVivo.pendiente = false;
+  }
+}
+function _mirrorAplicar(){
+  if(!_mirrorVivo.datos || !_mirrorVivo.pmo) return;
+  const nuevo = _mirrorConstruir(syncLimpiar(_mirrorVivo.datos), syncLimpiar(_mirrorVivo.pmo));
+  if(_maestroMirrorLoaded && _syncEq(nuevo, _maestroMirror)){ _mirrorVivo.pendiente=false; return; }
+  if(!syncPantallaLibre()){ _mirrorVivo.pendiente = true; return; }
+  _mirrorVivo.pendiente = false;
+  _maestroMirror = nuevo; _maestroMirrorLoaded = true;
+  if(view==='proyectos') renderProyectos();
+  else if(view==='ejecutivo') renderEjecutivo();
+}
+setInterval(()=>{ if(_mirrorVivo.pendiente && syncPantallaLibre()) _mirrorAplicar(); }, 1500);
+document.addEventListener('visibilitychange', ()=>{ try{ _mirrorActualizarEscucha(); }catch(_){ } });
 
 async function renderProyectosMirror(){
   if(_maestroMirrorLoaded) return;

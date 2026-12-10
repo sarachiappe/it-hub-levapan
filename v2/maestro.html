@@ -1022,7 +1022,8 @@ async function syncRegistrarActividad(tipo, descripcion){
   }catch(e){ console.warn('[Actividad] Error:', e); syncRegistrarError('actividad', e); }
 }
 // Confirmación propia (no usa confirm() del navegador). opciones: [{id, texto, marcado}]
-function syncConfirmar({titulo, texto, botonOk='Continuar', peligro=true, opciones=null}, alAceptar){
+// seleccion (opcional): {etiqueta, valores:[...], valor, vacio} → se entrega como 2.º argumento de alAceptar
+function syncConfirmar({titulo, texto, botonOk='Continuar', peligro=true, opciones=null, seleccion=null}, alAceptar){
   _syncCss();
   const prev=document.getElementById('sync-confirm-overlay'); if(prev) prev.remove();
   const ov=document.createElement('div'); ov.id='sync-confirm-overlay';
@@ -1038,11 +1039,21 @@ function syncConfirmar({titulo, texto, botonOk='Continuar', peligro=true, opcion
       l.appendChild(i); l.appendChild(document.createTextNode(o.texto)); box.appendChild(l); });
     c.appendChild(box);
   }
+  let sel=null;
+  if(seleccion&&seleccion.valores){
+    const l=document.createElement('label'); l.style.cssText='display:block;margin:6px 0 14px;font-size:13px;color:#444';
+    if(seleccion.etiqueta){ l.appendChild(document.createTextNode(seleccion.etiqueta)); l.appendChild(document.createElement('br')); }
+    sel=document.createElement('select'); sel.id='sync-confirm-sel'; sel.style.cssText='margin-top:6px;width:100%;padding:8px;border:1px solid #ccc;border-radius:8px;font-size:13px';
+    if(seleccion.vacio){ const o=document.createElement('option'); o.value=''; o.textContent=seleccion.vacio; sel.appendChild(o); }
+    seleccion.valores.forEach(v=>{ const o=document.createElement('option'); o.value=v; o.textContent=v; sel.appendChild(o); });
+    sel.value = seleccion.valores.includes(seleccion.valor) ? seleccion.valor : (seleccion.vacio?'':seleccion.valores[0]);
+    l.appendChild(sel); c.appendChild(l);
+  }
   const fila=document.createElement('div'); fila.style.cssText='display:flex;gap:10px;justify-content:flex-end;margin-top:8px';
   const no=document.createElement('button'); no.textContent='Cancelar'; no.style.cssText='background:#eee;color:#333;border:none;border-radius:8px;padding:9px 18px;cursor:pointer;font-weight:600';
   const si=document.createElement('button'); si.textContent=botonOk; si.style.cssText='background:'+(peligro?'#A32D2D':'#7E84F2')+';color:#fff;border:none;border-radius:8px;padding:9px 18px;cursor:pointer;font-weight:600';
   no.onclick=()=>ov.remove();
-  si.onclick=()=>{ const elegidas=checks.filter(i=>i.checked).map(i=>i.dataset.id); ov.remove(); alAceptar(elegidas); };
+  si.onclick=()=>{ const elegidas=checks.filter(i=>i.checked).map(i=>i.dataset.id); const valor=sel?sel.value:undefined; ov.remove(); alAceptar(elegidas, valor); };
   fila.appendChild(no); fila.appendChild(si); c.appendChild(fila); ov.appendChild(c); document.body.appendChild(ov);
   no.focus();
 }
@@ -1639,14 +1650,113 @@ function eliminarProyectoMaestro(idProy){
   update();
 }
 
-function toggleVincularIthub(idProy){
-  const d = DATOS.find(x=>x._id===idProy); if(!d) return;
-  d.vinculado_ithub = !d.vinculado_ithub;
-  _save();
-  registrarActividad(d.vinculado_ithub?'vinculado_ithub':'desvinculado_ithub',
-    (d.vinculado_ithub?'Proyecto vinculado a IT HUB: "':'Proyecto desvinculado de IT HUB: "')+d.req+'"');
+// ── Vincular un proyecto del Maestro al IT HUB ──
+// Al vincular, el proyecto también queda como iniciativa en Demanda del IT HUB
+// (una sola vez: si ya tiene iniciativa, solo se vuelve a mostrar).
+const AREAS_ITHUB = ['Financiera','Supply','Comercial','Mercadeo','Plantas','Legal','Países','Administrativo','Biolev'];
+const _vinculando = new Set();
+function _refrescarPanelVinculo(idProy){
+  const d = DATOS.find(x=>x._id===idProy);
   const panel = document.getElementById("pmoPanelContent");
-  if(panel) panel.innerHTML = renderPMODetail(d, getPMO(d._id));
+  if(d && panel) panel.innerHTML = renderPMODetail(d, getPMO(d._id));
+}
+// ¿La iniciativa existe en el documento de demanda? (base, propia o modificada)
+function _iniciativaEnDemanda(dm, idIni){
+  if(idIni===undefined || idIni===null || idIni==='') return false;
+  dm = dm || {};
+  if((dm.custom||[]).some(c=>c && c._id===idIni)) return true;
+  if(dm.overrides && dm.overrides[String(idIni)]) return true;
+  // Iniciativas base del IT HUB (ids pequeños): existen salvo que se hayan eliminado
+  return typeof idIni==='number' && idIni < 100000 && !(dm.eliminadas||[]).includes(idIni);
+}
+function _iniciativaDeProyecto(dm, idProy){
+  dm = dm || {};
+  const c = (dm.custom||[]).find(x=>x && x.proyecto_maestro===idProy);
+  if(c) return c._id;
+  const o = Object.values(dm.overrides||{}).find(x=>x && x.proyecto_maestro===idProy);
+  return o ? o._id : null;
+}
+async function toggleVincularIthub(idProy){
+  const d = DATOS.find(x=>x._id===idProy); if(!d) return;
+  if(_vinculando.has(idProy)) return;
+  if(d.vinculado_ithub){
+    d.vinculado_ithub = false;
+    _save();
+    registrarActividad('desvinculado_ithub', 'Proyecto desvinculado de IT HUB: "'+d.req+'"');
+    _refrescarPanelVinculo(idProy);
+    return;
+  }
+  // ¿Ya tiene su iniciativa en Demanda? → solo se vincula, sin crear nada
+  let dm;
+  try{
+    const snap = await db.collection(FS_COL).doc('demanda').get({source:'server'});
+    dm = snap.exists ? syncLimpiar(snap.data()) : {};
+  }catch(e){
+    syncRegistrarError('vincular a IT HUB (leer demanda)', e);
+    syncAviso('No se pudo consultar el IT HUB. No se hizo ningún cambio; revisa tu conexión e inténtalo de nuevo.', 'err', null, 0);
+    return;
+  }
+  const actual = DATOS.find(x=>x._id===idProy); if(!actual) return;
+  if(_iniciativaEnDemanda(dm, actual.escalado_desde_demanda) || _iniciativaDeProyecto(dm, idProy)){
+    _vincularConIniciativa(idProy, null);
+    return;
+  }
+  syncConfirmar({
+    titulo: 'Vincular al IT HUB',
+    texto: 'El proyecto "'+actual.req+'" aparecerá en la vista de Proyectos del IT HUB y también se creará como iniciativa en Demanda, en estado "En proceso".\nElige el área de negocio de la iniciativa:',
+    botonOk: 'Vincular', peligro: false,
+    seleccion: {valores: AREAS_ITHUB, valor: actual.area, vacio: 'Elige un área…'}
+  }, (_, area)=>{
+    if(!area){ syncAviso('Elige un área para poder vincular el proyecto.', 'warn'); return; }
+    _vincularConIniciativa(idProy, area);
+  });
+}
+async function _vincularConIniciativa(idProy, area){
+  _vinculando.add(idProy);
+  try{
+    let d = DATOS.find(x=>x._id===idProy); if(!d) return;
+    let idIni = null, creada = false;
+    // 1) Demanda: reutiliza la iniciativa del proyecto o crea una nueva (transacción, sin pisar nada)
+    try{
+      await syncModificar('demanda', dm=>{
+        creada = false; idIni = null;
+        dm = dm || {};
+        const p = DATOS.find(x=>x._id===idProy) || d;
+        if(_iniciativaEnDemanda(dm, p.escalado_desde_demanda)){ idIni = p.escalado_desde_demanda; return null; }
+        const ex = _iniciativaDeProyecto(dm, idProy);
+        if(ex!==null){ idIni = ex; return null; }
+        if(!area) return null; // sin área no se crea (no debería pasar)
+        dm.custom = dm.custom || [];
+        dm.overrides = dm.overrides || {};
+        const usados = new Set([...dm.custom.map(c=>c&&c.codigo), ...Object.values(dm.overrides).map(o=>o&&o.codigo)].filter(Boolean));
+        let codigo = p.codigo && !usados.has(p.codigo) ? p.codigo : generarCodigoUnico('IA', p.tipo||'', usados);
+        let nuevoId = Date.now();
+        while(dm.custom.some(c=>c&&c._id===nuevoId)) nuevoId++;
+        dm.custom.push({
+          _id: nuevoId, area, sub: area, req: p.req, desc: p.desc||'', brief: p.brief||p.desc||'',
+          estado: 'En proceso', impacto: p.impacto||'Medio', complejidad: p.complejidad||'Media',
+          tipo: 'Desarrollo a medida', sistema: 'Por definir', cuad: p.cuad||'E', procesos: false,
+          codigo, escalado_a: 'IA Aplicada', proyecto_maestro: idProy
+        });
+        idIni = nuevoId; creada = true;
+        return dm;
+      });
+    }catch(e){
+      syncRegistrarError('vincular a IT HUB (crear iniciativa)', e);
+      syncAviso('No se pudo crear la iniciativa en el IT HUB. El proyecto no se vinculó; inténtalo de nuevo.', 'err', null, 0);
+      return;
+    }
+    if(idIni===null){ syncAviso('No se pudo vincular: falta elegir el área de negocio.', 'warn'); return; }
+    // 2) Maestro: marca el proyecto como vinculado y lo amarra a su iniciativa
+    d = DATOS.find(x=>x._id===idProy);
+    if(!d){ syncAviso('Este proyecto ya no existe en el Maestro (alguien lo eliminó).', 'warn', null, 0); return; }
+    d.vinculado_ithub = true;
+    d.escalado_desde_demanda = idIni;
+    _save();
+    registrarActividad('vinculado_ithub', 'Proyecto vinculado a IT HUB: "'+d.req+'"'+(creada?' (creada la iniciativa en Demanda)':''));
+    if(creada) syncAviso('Listo: el proyecto quedó vinculado y se creó su iniciativa en Demanda del IT HUB.', 'info');
+    _refrescarPanelVinculo(idProy);
+  } finally { _vinculando.delete(idProy); }
 }
 function refrescarPanelPMO(id){
   if(!document.getElementById("pmoPanelOverlay")?.classList.contains("open")) return;
