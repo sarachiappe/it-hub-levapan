@@ -409,6 +409,7 @@ tbody td{padding:10px 13px;color:var(--navy);vertical-align:middle;}
 .success-icon{width:56px;height:56px;background:var(--teal-lt);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;}
 .success-title{font-size:18px;font-weight:600;color:var(--navy);}
 .success-sub{font-size:13px;color:var(--gray);max-width:320px;line-height:1.5;}
+.pmo-espejo-lock .gantt-expand-btn{pointer-events:auto;cursor:pointer;}
 </style>
 </head>
 <body>
@@ -4299,7 +4300,14 @@ function getPMO(id){
   // usar su PMO real de Maestro — así toda la app (KPIs, mini-gantt, panel) lo trata igual.
   if(typeof _maestroMirror!=='undefined'){
     const mm = _maestroMirror.find(m=>String(m.proj._id)===key);
-    if(mm) return mm.pmo;
+    if(mm){
+      const pref = key+'|';
+      const ks = typeof _espejoAbiertos!=='undefined' ? Object.keys(_espejoAbiertos).filter(k=>k.startsWith(pref)) : [];
+      if(!ks.length) return mm.pmo;
+      const copia = JSON.parse(JSON.stringify(mm.pmo||{}));
+      ks.forEach(k=>{ const [, tipo, sub] = k.split('|'); copia[tipo]=copia[tipo]||{}; copia[tipo][sub]=Object.assign({}, copia[tipo][sub], {_open:_espejoAbiertos[k]}); });
+      return copia;
+    }
   }
   return {etapas:{}, hitos:{}, equipo:[]};
 }
@@ -4835,7 +4843,9 @@ function renderPMOTab(d, pmo, tab){
   // muestran con el MISMO componente visual (fidelidad total), pero bloqueados
   // ante clics para no escribir por error en el PMO propio del index — la edición
   // real de esos datos se hace desde Maestro.
-  const lock = html => d._esMirror ? `<div style="pointer-events:none;">${html}</div>` : html;
+  // Excepción: las flechas para desplegar etapas/hitos sí funcionan (solo cambian la vista,
+  // no guardan nada).
+  const lock = html => d._esMirror ? `<div class="pmo-espejo-lock" style="pointer-events:none;">${html}</div>` : html;
   if(tab==="gantt")  return lock(renderGantt(d, pmo));
   if(tab==="hitos")  return lock(renderHitosTab(d, pmo));
   if(tab==="equipo") return lock(renderEquipoTab(d, pmo));
@@ -5202,7 +5212,9 @@ function refrescarPanelPMO(idIni){
   // Actualiza el panel lateral sin cerrarlo, si está abierto para esta iniciativa
   const overlay = document.getElementById("pmoPanelOverlay");
   if(!overlay?.classList.contains("open")) return;
-  const d = DATOS.find(x=>x._id===idIni); if(!d) return;
+  const d = DATOS.find(x=>x._id===idIni)
+    || (_pmoCurrentD && String(_pmoCurrentD._id)===String(idIni) ? _pmoCurrentD : null);
+  if(!d) return;
   const pmo = getPMO(idIni);
   const panel = document.getElementById("pmoPanelContent");
   if(panel) panel.innerHTML = renderPMODetail(d, pmo);
@@ -5892,8 +5904,21 @@ function toggleSidebar(){
 }
 
 // ── SUB-ETAPAS ────────────────────────────────
+// Proyectos gestionados desde el Maestro: abrir/cerrar etapas es solo de esta pantalla (no se guarda)
+const _espejoAbiertos = {};
+function _esProyectoEspejo(id){
+  return !(loadPMO()||{})[String(id)] && typeof _maestroMirror!=='undefined' && _maestroMirror.some(m=>String(m.proj._id)===String(id));
+}
+function _espejoAlternar(idIni, tipo, idSub){
+  const k = String(idIni)+'|'+tipo+'|'+idSub;
+  const pmo = getPMO(idIni);
+  const actual = (pmo[tipo]||{})[idSub]?._open || false;
+  _espejoAbiertos[k] = !actual;
+  refrescarPanelPMO(idIni);
+}
 function toggleSubEtapas(idIni, idEtapa){
   idIni = typeof idIni==='string'?(isNaN(idIni)?idIni:Number(idIni)):idIni;
+  if(_esProyectoEspejo(idIni)) return _espejoAlternar(idIni, 'etapas', idEtapa);
   const pmo = getPMO(idIni);
   if(!pmo.etapas) pmo.etapas={};
   if(!pmo.etapas[idEtapa]) pmo.etapas[idEtapa]={};
@@ -5904,6 +5929,7 @@ function toggleSubEtapas(idIni, idEtapa){
 
 function toggleSubHitos(idIni, idHito){
   idIni = typeof idIni==='string'?(isNaN(idIni)?idIni:Number(idIni)):idIni;
+  if(_esProyectoEspejo(idIni)) return _espejoAlternar(idIni, 'hitos', idHito);
   const pmo = getPMO(idIni);
   if(!pmo.hitos) pmo.hitos={};
   if(!pmo.hitos[idHito]) pmo.hitos[idHito]={};
