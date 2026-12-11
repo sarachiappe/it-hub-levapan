@@ -159,6 +159,41 @@ tbody td{padding:10px 13px;color:var(--navy);vertical-align:middle;}
 
 /* ── MACROPROCESOS VIEW ── */
 .macro-view{display:flex;flex-direction:column;gap:12px;}
+.macro-vista{display:inline-flex;gap:2px;background:var(--off);border:1px solid var(--border);border-radius:7px;padding:2px;margin:12px 0 4px;align-self:flex-start;}
+.macro-vista button{border:none;background:transparent;font-family:'DM Sans',sans-serif;font-size:12px;color:var(--gray);padding:4px 12px;border-radius:5px;cursor:pointer;}
+.macro-vista button.on{background:var(--white);color:var(--navy);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08);}
+.macro-nota-btn{display:inline-flex;align-items:center;gap:3px;background:none;border:1px solid var(--border);border-radius:6px;cursor:pointer;color:var(--gray);font-size:11px;padding:2px 7px;flex-shrink:0;font-family:'DM Sans',sans-serif;}
+.macro-nota-btn:hover{border-color:var(--teal);color:var(--teal);}
+.macro-nota-btn.tiene{color:var(--teal);border-color:#B9C6F0;background:#F0F4FF;}
+.mg{margin-top:8px;border:1px solid var(--border);border-radius:8px;overflow:hidden;font-family:'DM Sans',sans-serif;}
+.mg-row{display:grid;grid-template-columns:220px minmax(0,1fr);border-top:1px solid #EEF0F4;min-height:30px;}
+.mg-row:first-child{border-top:none;}
+.mg-name{padding:6px 10px;font-size:12px;color:var(--navy);display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-right:1px solid var(--border);}
+.mg-name.sub{padding-left:24px;font-size:11px;color:#444;background:#FAFBFF;}
+.mg-track{position:relative;}
+.mg-linea{position:absolute;top:0;bottom:0;width:1px;background:#F0F1F5;}
+.mg-bar{position:absolute;top:7px;height:16px;border-radius:5px;overflow:hidden;min-width:4px;}
+.mg-bar.sub{top:9px;height:12px;opacity:.85;}
+.mg-bar i{position:absolute;left:0;top:0;bottom:0;background:rgba(0,0,0,.18);}
+.mg-head{display:grid;grid-template-columns:220px minmax(0,1fr);background:var(--off);border-bottom:1px solid var(--border);}
+.mg-months{position:relative;height:24px;}
+.mg-months span{position:absolute;top:5px;font-size:10px;color:var(--gray);font-family:'DM Mono',monospace;white-space:nowrap;padding-left:4px;border-left:1px solid var(--border);height:19px;}
+.mg-hoy{position:absolute;top:0;bottom:0;width:2px;background:#A32D2D;z-index:2;}
+.mg-sin{position:absolute;top:8px;left:8px;font-size:10px;color:var(--gray);font-style:italic;}
+.mg-leyenda{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--gray);padding:8px 2px 0;}
+.mg-leyenda span{display:inline-flex;align-items:center;gap:5px;}
+.mg-leyenda b{display:inline-block;width:12px;height:8px;border-radius:3px;}
+#macro-notas-ov{position:fixed;inset:0;background:rgba(10,14,30,.45);display:flex;align-items:center;justify-content:center;z-index:3000;}
+.mn-box{background:#fff;border-radius:12px;width:min(560px,92vw);max-height:84vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.25);font-family:'DM Sans',sans-serif;}
+.mn-hd{padding:16px 18px 10px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:10px;align-items:flex-start;}
+.mn-list{padding:6px 18px;overflow-y:auto;flex:1;}
+.mn-item{padding:10px 0;border-bottom:1px solid #F0F1F5;}
+.mn-item:last-child{border-bottom:none;}
+.mn-meta{font-size:11px;color:var(--gray);display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;}
+.mn-txt{font-size:13px;color:var(--navy);white-space:pre-wrap;word-break:break-word;line-height:1.5;}
+.mn-ft{padding:12px 18px 16px;border-top:1px solid var(--border);}
+.mn-ft textarea{width:100%;min-height:70px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--navy);resize:vertical;outline:none;}
+.mn-ft textarea:focus{border-color:var(--teal);}
 .macro-card{background:var(--white);border-radius:10px;border:1px solid var(--border);overflow:hidden;}
 .macro-card-header{padding:13px 18px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;gap:12px;background:var(--off);}
 .macro-card-header:hover{background:#E8EEF8;}
@@ -1642,7 +1677,11 @@ async function _syncGuardarAhora(docId, intento=0){
   }
   SYNC.dirty[docId]=false;
   if(conflictos.length) syncAviso('Otra persona cambió el mismo dato al mismo tiempo en '+(ad.label||docId)+'. Quedó tu versión.', 'warn');
-  // El servidor quedó = resultado (revisión revNueva). Si llegó algo más nuevo mientras se guardaba, se usa eso.
+  // El servidor quedó = resultado (revisión revNueva), que contiene todo lo que se envió (local).
+  // Por eso "local" es la nueva base común: así, si el resultado trae cambios de otros y su
+  // aplicación queda en espera (ventana abierta), lo que se borre después localmente no "revive".
+  SYNC.base[docId] = local;
+  // Si llegó algo más nuevo mientras se guardaba, se usa eso.
   const tarde = SYNC.tarde[docId]; delete SYNC.tarde[docId];
   if(tarde && tarde.rev > revNueva) _syncAplicarRemoto(docId, tarde.data, tarde.rev);
   else if(_syncEq(resultado, local)){ SYNC.base[docId]=resultado; SYNC.rev[docId]=revNueva; delete SYNC.pendingRemote[docId]; }
@@ -6378,7 +6417,11 @@ function renderMacroProcesos(){
           </div>
         </div>
         ${isOpen?`<div class="macro-card-body">
-          ${etapas.map((e,ei)=>{
+          <div class="macro-vista" onclick="event.stopPropagation()">
+            <button class="${_macroVista[nombre]!=='gantt'?'on':''}" onclick="cambiarVistaMacro('${nombre.replace(/'/g,"\\'")}','lista')">Lista</button>
+            <button class="${_macroVista[nombre]==='gantt'?'on':''}" onclick="cambiarVistaMacro('${nombre.replace(/'/g,"\\'")}','gantt')">Cronograma</button>
+          </div>
+          ${_macroVista[nombre]==='gantt' ? renderMacroGantt(nombre, etapas) : `${etapas.map((e,ei)=>{
             const subs = e.subs||[];
             const epct = subs.length ? Math.round(subs.reduce((a,se)=>a+(se.pct||0),0)/subs.length) : (e.pct||0);
             const eEstado = epct===0?"No iniciada":epct===100?"Completada":"En proceso";
@@ -6398,6 +6441,7 @@ function renderMacroProcesos(){
                 <span class="macro-pct-badge" style="color:${eCol};">${epct}%</span>`
                 :`<span class="macro-pct-badge" style="color:${eCol};">${epct}%</span>`}
                 <span style="font-size:10px;padding:1px 7px;border-radius:8px;background:${eCol}22;color:${eCol};font-weight:500;flex-shrink:0;">${eEstado}</span>
+                ${_macroNotaBtn(nombre, ei, null, e.notas)}
                 <button onclick="event.stopPropagation();eliminarEtapaMacro('${nombre.replace(/'/g,"\\'")}',${ei})" style="background:none;border:none;cursor:pointer;color:var(--gray);font-size:12px;padding:2px 4px;" title="Eliminar etapa" onmouseover="this.style.color='#A32D2D'" onmouseout="this.style.color='var(--gray)'">✕</button>
               </div>
               ${eOpen?`${subs.map((se,si)=>{
@@ -6413,6 +6457,7 @@ function renderMacroProcesos(){
                   <input type="range" min="0" max="100" value="${se.pct||0}" style="width:60px;accent-color:${seCol};flex-shrink:0;" oninput="this.nextElementSibling.textContent=this.value+'%'" onchange="guardarPctSubMacro('${nombre.replace(/'/g,"\\'")}',${ei},${si},this.value)" onclick="event.stopPropagation()">
                   <span class="macro-pct-badge" style="color:${seCol};font-size:10px;">${se.pct||0}%</span>
                   <span style="font-size:10px;padding:1px 6px;border-radius:8px;background:${seCol}22;color:${seCol};font-weight:500;flex-shrink:0;">${seEstado}</span>
+                  ${_macroNotaBtn(nombre, ei, si, se.notas)}
                   <button onclick="event.stopPropagation();eliminarSubMacro('${nombre.replace(/'/g,"\\'")}',${ei},${si})" style="background:none;border:none;cursor:pointer;color:var(--gray);font-size:11px;padding:2px 4px;" onmouseover="this.style.color='#A32D2D'" onmouseout="this.style.color='var(--gray)'">✕</button>
                 </div>`;
               }).join('')}
@@ -6424,7 +6469,7 @@ function renderMacroProcesos(){
           }).join('')}
           <div style="padding:10px 0 4px;">
             <button onclick="event.stopPropagation();agregarEtapaMacro('${nombre.replace(/'/g,"\\'")}')">+ Agregar etapa</button>
-          </div>
+          </div>`}
           ${inis.length?`<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
             <div style="font-size:10px;font-weight:600;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">Iniciativas vinculadas</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
@@ -6441,6 +6486,138 @@ function renderMacroProcesos(){
   </div>`;
 
   document.getElementById("viewMacro").innerHTML = html;
+}
+
+// ── Procesos: vista Cronograma (solo de esta pantalla, no se guarda) ──
+const _macroVista = {};
+function cambiarVistaMacro(nombre, vista){ _macroVista[nombre] = vista; renderMacroProcesos(); }
+function _macroEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function _macroFecha(iso){ if(!iso||!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null; const d=new Date(iso+'T00:00:00'); return isNaN(d)?null:d; }
+function _macroFechaCorta(d){ return d.toLocaleDateString('es-CO',{day:'numeric',month:'short'}); }
+function renderMacroGantt(nombre, etapas){
+  const filas = [];
+  (etapas||[]).forEach((e,ei)=>{
+    const subs = e.subs||[];
+    const epct = subs.length ? Math.round(subs.reduce((a,se)=>a+(se.pct||0),0)/subs.length) : (e.pct||0);
+    filas.push({tipo:'etapa', nombre:e.nombre||'(sin nombre)', ini:_macroFecha(e.inicio), fin:_macroFecha(e.fin), pct:epct, ei, si:null, notas:e.notas});
+    subs.forEach((se,si)=>filas.push({tipo:'sub', nombre:se.nombre||'(sin nombre)', ini:_macroFecha(se.inicio), fin:_macroFecha(se.fin), pct:se.pct||0, ei, si, notas:se.notas}));
+  });
+  if(!filas.length) return `<div style="padding:16px 0;font-size:12px;color:var(--gray);">Este proceso aún no tiene etapas. Agrégalas desde la vista Lista.</div>`;
+  const fechas = []; filas.forEach(f=>{ if(f.ini) fechas.push(f.ini); if(f.fin) fechas.push(f.fin); });
+  if(!fechas.length) return `<div style="padding:16px 0;font-size:12px;color:var(--gray);">Para ver el cronograma, agrega fechas de inicio y fin a las etapas desde la vista Lista.</div>`;
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  let min = new Date(Math.min(...fechas)), max = new Date(Math.max(...fechas));
+  min = new Date(min.getFullYear(), min.getMonth(), 1);
+  max = new Date(max.getFullYear(), max.getMonth()+1, 0);
+  const DIA = 86400000, total = Math.max(1, Math.round((max-min)/DIA)+1);
+  const pos = d => ((d-min)/DIA)/total*100;
+  const meses = []; for(let m=new Date(min); m<=max; m=new Date(m.getFullYear(), m.getMonth()+1, 1)) meses.push(new Date(m));
+  const etiquetaMes = m => m.toLocaleDateString('es-CO',{month:'short'})+(m.getMonth()===0||meses.length<=12&&m===meses[0]?' '+String(m.getFullYear()).slice(2):'');
+  const hoyDentro = hoy>=min && hoy<=max;
+  const lineas = meses.slice(1).map(m=>`<span class="mg-linea" style="left:${pos(m)}%"></span>`).join('');
+  const COL = {comp:'#1D9E75', proc:'#028090', no:'#B4B2A9', venc:'#A32D2D'};
+  const barra = f => {
+    if(!f.ini && !f.fin) return `<span class="mg-sin">Sin fechas</span>`;
+    const a = f.ini||f.fin, b = f.fin||f.ini;
+    const ini = a<=b?a:b, fin = a<=b?b:a;
+    const vencida = f.fin && f.fin<hoy && f.pct<100;
+    const c = f.pct===100?COL.comp:vencida?COL.venc:f.pct>0?COL.proc:COL.no;
+    const left = pos(ini), width = Math.max(0.6, pos(new Date(fin.getTime()+DIA))-left);
+    const tip = `${f.nombre} · ${f.ini?_macroFechaCorta(f.ini):'¿?'} → ${f.fin?_macroFechaCorta(f.fin):'¿?'} · ${f.pct}%${vencida?' · vencida':''}`;
+    return `<div class="mg-bar ${f.tipo==='sub'?'sub':''}" style="left:${left}%;width:${width}%;background:${c};" title="${_macroEsc(tip)}"><i style="width:${f.pct}%"></i></div>`;
+  };
+  return `<div class="mg">
+    <div class="mg-head"><div class="mg-name" style="font-size:10px;color:var(--gray);font-family:'DM Mono',monospace;">ETAPA</div>
+      <div class="mg-months">${meses.map((m,k)=>k%Math.ceil(meses.length/12)?'':`<span style="left:${pos(m)}%">${etiquetaMes(m)}</span>`).join('')}${hoyDentro?`<div class="mg-hoy" style="left:${pos(hoy)}%" title="Hoy"></div>`:''}</div></div>
+    ${filas.map(f=>`<div class="mg-row">
+      <div class="mg-name ${f.tipo==='sub'?'sub':''}" title="${_macroEsc(f.nombre)}"><span style="overflow:hidden;text-overflow:ellipsis;flex:1;">${_macroEsc(f.nombre)}</span>${_macroNotaBtn(nombre, f.ei, f.si, f.notas)}</div>
+      <div class="mg-track">${lineas}${hoyDentro?`<div class="mg-hoy" style="left:${pos(hoy)}%;opacity:.35"></div>`:''}${barra(f)}</div>
+    </div>`).join('')}
+  </div>
+  <div class="mg-leyenda"><span><b style="background:${COL.comp}"></b>Completada</span><span><b style="background:${COL.proc}"></b>En proceso</span><span><b style="background:${COL.no}"></b>No iniciada</span><span><b style="background:${COL.venc}"></b>Vencida</span><span><b style="background:#A32D2D;width:2px;height:12px"></b>Hoy</span></div>`;
+}
+
+// ── Procesos: comentarios por etapa y sub-etapa ──
+function _macroNotaBtn(nombre, ei, si, notas){
+  const n = (notas||[]).length;
+  const arg = `'${String(nombre).replace(/\\/g,'\\\\').replace(/'/g,"\\'")}',${ei},${si===null||si===undefined?'null':si}`;
+  return `<button class="macro-nota-btn ${n?'tiene':''}" title="${n?n+' comentario'+(n!==1?'s':''):'Agregar comentario'}" onclick="event.stopPropagation();abrirNotasMacro(${arg})"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>${n||''}</button>`;
+}
+let _macroNotasCtx = null;
+function _macroNotasObjetivo(md, ctx){
+  const e = (md.etapas||[])[ctx.ei]; if(!e) return null;
+  if((e.nombre||'') !== ctx.nombreEtapa) return null;
+  if(ctx.si===null) return e;
+  const se = (e.subs||[])[ctx.si]; if(!se || (se.nombre||'') !== ctx.nombreSub) return null;
+  return se;
+}
+function abrirNotasMacro(nombre, ei, si){
+  const md = getMacroData(nombre);
+  const e = (md.etapas||[])[ei]; if(!e) return;
+  const se = si===null ? null : (e.subs||[])[si]; if(si!==null && !se) return;
+  _macroNotasCtx = {nombre, ei, si, nombreEtapa: e.nombre||'', nombreSub: se ? (se.nombre||'') : null};
+  let ov = document.getElementById('macro-notas-ov');
+  if(!ov){ ov = document.createElement('div'); ov.id='macro-notas-ov'; document.body.appendChild(ov); }
+  ov.onclick = ev => { if(ev.target===ov) cerrarNotasMacro(); };
+  ov.innerHTML = `<div class="mn-box" role="dialog" aria-label="Comentarios">
+    <div class="mn-hd"><div><div style="font-size:15px;font-weight:600;color:var(--navy);">Comentarios</div>
+      <div style="font-size:12px;color:var(--gray);margin-top:2px;">${_macroEsc(nombre)} · ${_macroEsc(e.nombre||'(sin nombre)')}${se?' › '+_macroEsc(se.nombre||'(sin nombre)'):''}</div></div>
+      <button onclick="cerrarNotasMacro()" aria-label="Cerrar" style="background:none;border:none;cursor:pointer;font-size:18px;color:var(--gray);line-height:1;">✕</button></div>
+    <div class="mn-list" id="macro-notas-lista"></div>
+    <div class="mn-ft"><textarea id="macro-nota-texto" placeholder="Escribe un comentario… (Ctrl + Enter para guardar)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();agregarNotaMacro();}"></textarea>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+        <button onclick="cerrarNotasMacro()" style="background:none;border:1px solid var(--border);border-radius:7px;padding:7px 14px;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--navy);">Cerrar</button>
+        <button onclick="agregarNotaMacro()" style="background:var(--teal);color:#fff;border:none;border-radius:7px;padding:7px 14px;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;">Agregar comentario</button>
+      </div></div></div>`;
+  _pintarNotasMacro();
+  setTimeout(()=>{ const t=document.getElementById('macro-nota-texto'); if(t) t.focus(); }, 50);
+}
+// Si hay cambios de otros en espera (la ventana está abierta), se verifica contra ellos
+function _macroEtapaSigueEnServidor(ctx){
+  const p = SYNC.pendingRemote && SYNC.pendingRemote.macro_data;
+  if(!p || !p.data) return true;
+  const md = (p.data.data||{})[ctx.nombre] || (p.data.data||{})[syncNeutralizar(ctx.nombre)]; if(!md) return false;
+  const N = v=>syncNeutralizar(String(v||''));
+  const e = (md.etapas||[]).find(x=>N(x.nombre)===N(ctx.nombreEtapa)); if(!e) return false;
+  return ctx.nombreSub===null || (e.subs||[]).some(x=>N(x.nombre)===N(ctx.nombreSub));
+}
+function _pintarNotasMacro(){
+  const cont = document.getElementById('macro-notas-lista'); if(!cont || !_macroNotasCtx) return;
+  const obj = _macroNotasObjetivo(getMacroData(_macroNotasCtx.nombre), _macroNotasCtx);
+  if(!obj){ cont.innerHTML = `<div style="padding:18px 0;font-size:12px;color:#A32D2D;">Esta etapa cambió o fue eliminada por otra persona. Cierra y vuelve a abrir los comentarios.</div>`; return; }
+  const yo = auth.currentUser ? auth.currentUser.email.split('@')[0] : '';
+  const admin = auth.currentUser && auth.currentUser.email==='sara.chiappe@levapan.com';
+  const notas = [...(obj.notas||[])].sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+  cont.innerHTML = notas.length ? notas.map(n=>`<div class="mn-item">
+      <div class="mn-meta"><span><b style="color:var(--navy);font-weight:600;">${_macroEsc(n.autor||'—')}</b> · ${_macroEsc(syncFechaLegible(n.fecha))}</span>
+      ${(n.autor===yo||admin)?`<button onclick="eliminarNotaMacro(${JSON.stringify(n.id)})" style="background:none;border:none;cursor:pointer;font-size:11px;color:var(--gray);" onmouseover="this.style.color='#A32D2D'" onmouseout="this.style.color='var(--gray)'">Eliminar</button>`:''}</div>
+      <div class="mn-txt">${_macroEsc(n.texto)}</div></div>`).join('')
+    : `<div style="padding:18px 0;font-size:12px;color:var(--gray);">Todavía no hay comentarios. Escribe el primero abajo.</div>`;
+}
+function cerrarNotasMacro(){ const ov=document.getElementById('macro-notas-ov'); if(ov) ov.remove(); _macroNotasCtx=null; }
+function agregarNotaMacro(){
+  const ta = document.getElementById('macro-nota-texto'); if(!ta || !_macroNotasCtx) return;
+  const texto = ta.value.trim();
+  if(!texto){ ta.focus(); syncAviso('Escribe el comentario antes de guardarlo.', 'warn'); return; }
+  const ctx = _macroNotasCtx, md = getMacroData(ctx.nombre), obj = _macroNotasObjetivo(md, ctx);
+  if(!obj || !_macroEtapaSigueEnServidor(ctx)){ _pintarNotasMacro(); syncAviso('No se guardó: la etapa cambió o fue eliminada por otra persona. Cierra la ventana para ver la versión actual.', 'warn', null, 0); return; }
+  if(!Array.isArray(obj.notas)) obj.notas = [];
+  obj.notas.push({ id: Date.now()*1000+Math.floor(Math.random()*1000), texto: texto.slice(0,4000), autor: auth.currentUser ? auth.currentUser.email.split('@')[0] : 'sistema', fecha: new Date().toISOString() });
+  setMacroData(ctx.nombre, md);
+  ta.value = '';
+  registrarActividad('comentario_proceso', `Comentario en "${ctx.nombre}" › ${ctx.nombreEtapa||'(sin nombre)'}${ctx.nombreSub!==null?' › '+(ctx.nombreSub||'(sin nombre)'):''}`);
+  _pintarNotasMacro(); renderMacroProcesos();
+}
+function eliminarNotaMacro(id){
+  if(!_macroNotasCtx) return;
+  syncConfirmar({titulo:'Eliminar comentario', texto:'El comentario se borrará para todos. ¿Continuar?', botonOk:'Eliminar', peligro:true}, ()=>{
+    const ctx = _macroNotasCtx; if(!ctx) return;
+    const md = getMacroData(ctx.nombre), obj = _macroNotasObjetivo(md, ctx);
+    if(!obj || !Array.isArray(obj.notas)) return;
+    obj.notas = obj.notas.filter(n=>n.id!==id);
+    setMacroData(ctx.nombre, md);
+    _pintarNotasMacro(); renderMacroProcesos();
+  });
 }
 
 function toggleMacroCard(nombre){
@@ -6515,18 +6692,33 @@ function guardarPctSubMacro(nombre, ei, si, val){
   renderMacroProcesos();
 }
 
+// Borrar etapas / sub-etapas: si tienen contenido se pide confirmación, y se verifica
+// que sigan siendo las mismas (otra persona pudo moverlas o borrarlas mientras tanto).
+function _macroTieneContenido(x){ return !!(x && ((x.nombre||'').trim() || x.inicio || x.fin || (x.pct||0)>0 || (x.subs||[]).length || (x.notas||[]).length)); }
 function eliminarEtapaMacro(nombre, ei){
-  const md = getMacroData(nombre);
-  md.etapas.splice(ei,1);
-  setMacroData(nombre, md);
-  renderMacroProcesos();
+  const md = getMacroData(nombre); const e = (md.etapas||[])[ei]; if(!e) return;
+  const firma = JSON.stringify(e);
+  const borrar = ()=>{
+    const md2 = getMacroData(nombre); const i = (md2.etapas||[]).findIndex(x=>JSON.stringify(x)===firma);
+    if(i<0){ syncAviso('La etapa cambió mientras confirmabas; no se borró nada.', 'warn'); renderMacroProcesos(); return; }
+    md2.etapas.splice(i,1); setMacroData(nombre, md2); renderMacroProcesos();
+  };
+  if(!_macroTieneContenido(e)) return borrar();
+  const n = (e.notas||[]).length + (e.subs||[]).reduce((a,x)=>a+(x.notas||[]).length,0);
+  syncConfirmar({titulo:'Eliminar etapa', texto:`Se eliminará la etapa "${e.nombre||'(sin nombre)'}"`+((e.subs||[]).length?` con sus ${(e.subs||[]).length} sub-etapas`:'')+(n?` y ${n} comentario${n!==1?'s':''}`:'')+'. ¿Continuar?', botonOk:'Eliminar', peligro:true}, borrar);
 }
 
 function eliminarSubMacro(nombre, ei, si){
-  const md = getMacroData(nombre);
-  md.etapas[ei].subs.splice(si,1);
-  setMacroData(nombre, md);
-  renderMacroProcesos();
+  const md = getMacroData(nombre); const se = (((md.etapas||[])[ei]||{}).subs||[])[si]; if(!se) return;
+  const firma = JSON.stringify(se), firmaE = (md.etapas[ei].nombre||'');
+  const borrar = ()=>{
+    const md2 = getMacroData(nombre); const e2 = (md2.etapas||[]).find(x=>(x.nombre||'')===firmaE && (x.subs||[]).some(y=>JSON.stringify(y)===firma));
+    if(!e2){ syncAviso('La sub-etapa cambió mientras confirmabas; no se borró nada.', 'warn'); renderMacroProcesos(); return; }
+    e2.subs.splice(e2.subs.findIndex(y=>JSON.stringify(y)===firma),1); setMacroData(nombre, md2); renderMacroProcesos();
+  };
+  if(!_macroTieneContenido(se)) return borrar();
+  const n = (se.notas||[]).length;
+  syncConfirmar({titulo:'Eliminar sub-etapa', texto:`Se eliminará la sub-etapa "${se.nombre||'(sin nombre)'}"`+(n?` y ${n} comentario${n!==1?'s':''}`:'')+'. ¿Continuar?', botonOk:'Eliminar', peligro:true}, borrar);
 }
 
 function abrirModalDetenido(idIni){

@@ -943,7 +943,11 @@ async function _syncGuardarAhora(docId, intento=0){
   }
   SYNC.dirty[docId]=false;
   if(conflictos.length) syncAviso('Otra persona cambió el mismo dato al mismo tiempo en '+(ad.label||docId)+'. Quedó tu versión.', 'warn');
-  // El servidor quedó = resultado (revisión revNueva). Si llegó algo más nuevo mientras se guardaba, se usa eso.
+  // El servidor quedó = resultado (revisión revNueva), que contiene todo lo que se envió (local).
+  // Por eso "local" es la nueva base común: así, si el resultado trae cambios de otros y su
+  // aplicación queda en espera (ventana abierta), lo que se borre después localmente no "revive".
+  SYNC.base[docId] = local;
+  // Si llegó algo más nuevo mientras se guardaba, se usa eso.
   const tarde = SYNC.tarde[docId]; delete SYNC.tarde[docId];
   if(tarde && tarde.rev > revNueva) _syncAplicarRemoto(docId, tarde.data, tarde.rev);
   else if(_syncEq(resultado, local)){ SYNC.base[docId]=resultado; SYNC.rev[docId]=revNueva; delete SYNC.pendingRemote[docId]; }
