@@ -6506,7 +6506,7 @@ function renderMacroGantt(nombre, etapas){
   const fechas = []; filas.forEach(f=>{ if(f.ini) fechas.push(f.ini); if(f.fin) fechas.push(f.fin); });
   if(!fechas.length) return `<div style="padding:16px 0;font-size:12px;color:var(--gray);">Para ver el cronograma, agrega fechas de inicio y fin a las etapas desde la vista Lista.</div>`;
   const hoy = new Date(); hoy.setHours(0,0,0,0);
-  let min = new Date(Math.min(...fechas)), max = new Date(Math.max(...fechas));
+  let min = new Date(Math.min(...fechas, hoy)), max = new Date(Math.max(...fechas, hoy));
   min = new Date(min.getFullYear(), min.getMonth(), 1);
   max = new Date(max.getFullYear(), max.getMonth()+1, 0);
   const DIA = 86400000, total = Math.max(1, Math.round((max-min)/DIA)+1);
@@ -6524,7 +6524,9 @@ function renderMacroGantt(nombre, etapas){
     const c = f.pct===100?COL.comp:vencida?COL.venc:f.pct>0?COL.proc:COL.no;
     const left = pos(ini), width = Math.max(0.6, pos(new Date(fin.getTime()+DIA))-left);
     const tip = `${f.nombre} · ${f.ini?_macroFechaCorta(f.ini):'¿?'} → ${f.fin?_macroFechaCorta(f.fin):'¿?'} · ${f.pct}%${vencida?' · vencida':''}`;
-    return `<div class="mg-bar ${f.tipo==='sub'?'sub':''}" style="left:${left}%;width:${width}%;background:${c};" title="${_macroEsc(tip)}"><i style="width:${f.pct}%"></i></div>`;
+    const falta = !f.fin ? 'Sin fecha fin' : !f.ini ? 'Sin fecha de inicio' : '';
+    return `<div class="mg-bar ${f.tipo==='sub'?'sub':''}" style="left:${left}%;width:${width}%;background:${c};" title="${_macroEsc(tip)}"><i style="width:${f.pct}%"></i></div>`
+      + (falta ? `<span class="mg-sin" style="left:calc(${left+width}% + 6px)">${falta}</span>` : '');
   };
   return `<div class="mg">
     <div class="mg-head"><div class="mg-name" style="font-size:10px;color:var(--gray);font-family:'DM Mono',monospace;">ETAPA</div>
