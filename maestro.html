@@ -649,52 +649,491 @@ firebase.initializeApp(firebaseConfig);
 const db   = firebase.firestore();
 const auth = firebase.auth();
 const FS_COL = "ithub";
+const SYNC_APP = "maestro";
+// ══════════════════════════════════════════════════════════════════
+// SYNC SEGURO — núcleo compartido IT HUB / Maestro  (v2, dic-2026)
+// · Carga solo desde el servidor; si falla, bloquea la edición.
+// · Cada guardado relee el servidor y combina (3 vías) dentro de una
+//   transacción: se aplica solo lo que cambió este usuario.
+// · Escucha los cambios de otros usuarios en vivo.
+// · Errores visibles + registro en Firestore (doc "errores").
+// · Neutraliza caracteres peligrosos en todo texto (anti-inyección).
+// · Control de versión: campo _v en cada escritura + doc "config".
+// ══════════════════════════════════════════════════════════════════
+const APP_VERSION = 2;
+const SYNC = {
+  adapters: {},          // docId -> {get():data, set(data), label}
+  base: {},              // docId -> última versión del servidor que refleja el estado local
+  pendingRemote: {},     // docId -> versión del servidor aún no aplicada (pantalla ocupada)
+  inFlight: {},          // docId -> promesa del guardado en curso
+  rev: {},               // docId -> número de revisión que refleja el estado local
+  tarde: {},             // docId -> {rev, data} recibido mientras se guardaba
+  dirty: {},             // docId -> true si el último guardado falló
+  ready: false, blocked: false, unsubs: [], onRefresh: null,
+};
+
+// ── Utilidades ─────────────────────────────────────────────────────
+function _syncClone(x){ return x===undefined ? undefined : JSON.parse(JSON.stringify(x)); }
+function _syncStable(x){
+  if(x===null || typeof x!=='object') return JSON.stringify(x===undefined?null:x);
+  if(Array.isArray(x)) return '['+x.map(_syncStable).join(',')+']';
+  return '{'+Object.keys(x).filter(k=>x[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+_syncStable(x[k])).join(',')+'}';
+}
+function _syncEq(a,b){ return _syncStable(a)===_syncStable(b); }
+function _syncIsObj(x){ return x!==null && typeof x==='object' && !Array.isArray(x); }
+
+// Anti-inyección: texto nunca puede formar HTML ni romper atributos/JS.
+const _SYNC_CHARS = {'<':'‹','>':'›','"':'”',"'":'’','`':'´','\\':'∖'};
+function syncNeutralizar(s){
+  if(typeof s!=='string') return s;
+  let t = s.replace(/[<>"'`\\]/g, c=>_SYNC_CHARS[c]);
+  if(!/^https?:\/\//i.test(t)) t = t.replace(/&(?=[#a-zA-Z])/g, '＆');
+  if(/^\s*(javascript|vbscript):/i.test(t)) t = '⁣'+t.replace(/:/,'∶');
+  return t;
+}
+function syncLimpiar(x){
+  if(typeof x==='string') return syncNeutralizar(x);
+  if(Array.isArray(x)) return x.map(syncLimpiar);
+  if(_syncIsObj(x)){ const o={}; for(const k of Object.keys(x)) if(x[k]!==undefined) o[syncNeutralizar(k)]=syncLimpiar(x[k]); return o; }
+  return x;
+}
+function _syncSinV(d){ if(!_syncIsObj(d)) return d; const {_v, _rev, ...r} = d; return r; }
+function _syncRev(raw){ return (raw && typeof raw._rev==='number') ? raw._rev : 0; }
+// Siguiente revisión: siempre mayor que la del servidor; basada en la hora para sobrevivir a escrituras de versiones viejas
+function _syncRevSig(raw){ return Math.max(_syncRev(raw)+1, Date.now()); }
+// Dato del servidor → forma comparable con el estado local (limpio, sin _v, normalizado por el adaptador)
+function _syncServ(docId, raw){
+  if(raw===undefined || raw===null) return undefined;
+  const d = syncLimpiar(_syncSinV(raw));
+  const ad = SYNC.adapters[docId];
+  return (ad && typeof ad.norm==='function') ? ad.norm(d) : d;
+}
+
+// ── Combinación de 3 vías ──────────────────────────────────────────
+// Clave de identidad común a las tres versiones de una lista (única dentro de cada una)
+function _syncIdKey(listas){
+  const todos = [].concat(...listas);
+  if(!todos.length || !todos.every(_syncIsObj)) return null;
+  for(const k of ['_id','id']){
+    const ok = listas.every(arr=>{
+      const ids = arr.map(o=>o[k]);
+      return ids.every(v=>v!==undefined && v!==null && v!=='') && new Set(ids.map(String)).size===ids.length;
+    });
+    if(ok) return k;
+  }
+  return null;
+}
+// Alinea la lista base con otra versión: qué elemento de la base corresponde a cuál (o se borró),
+// y qué elementos son nuevos (insertados después de cierto elemento de la base).
+function _syncAlinear(b, x){
+  const sb=b.map(_syncStable), sx=x.map(_syncStable), n=b.length, m=x.length;
+  const map=new Array(n).fill(-1), ins=[];
+  let pares=[];
+  if(n*m <= 250000){
+    const dp=Array.from({length:n+1},()=>new Int32Array(m+1));
+    for(let i=n-1;i>=0;i--) for(let j=m-1;j>=0;j--) dp[i][j] = sb[i]===sx[j] ? dp[i+1][j+1]+1 : Math.max(dp[i+1][j], dp[i][j+1]);
+    let i=0,j=0; while(i<n&&j<m){ if(sb[i]===sx[j]){ pares.push([i,j]); i++; j++; } else if(dp[i+1][j]>=dp[i][j+1]) i++; else j++; }
+  }
+  // Huecos entre coincidencias exactas: se emparejan en orden como "modificados"; el resto son altas/bajas
+  pares.push([n,m]);
+  let pi=0, pj=0;
+  for(const [ei,ej] of pares){
+    const gb=[], gx=[]; for(let i=pi;i<ei;i++) gb.push(i); for(let j=pj;j<ej;j++) gx.push(j);
+    const k=Math.min(gb.length,gx.length);
+    for(let t=0;t<k;t++) map[gb[t]]=gx[t];
+    for(let t=k;t<gx.length;t++) ins.push({after: k>0 ? gb[k-1] : pi-1, idx: gx[t]});
+    if(ei<n){ map[ei]=ej; }
+    pi=ei+1; pj=ej+1;
+  }
+  return {map, ins};
+}
+function _syncMergeArr(b, l, s, path, conf){
+  const key = _syncIdKey([b||[], l, s]);
+  if(!key){ // listas sin identificador: combinación por posición alineada
+    b = b||[];
+    const A=_syncAlinear(b,l), B=_syncAlinear(b,s), out=[];
+    const emitir = after => {
+      const vistos = [];
+      B.ins.filter(x=>x.after===after).forEach(x=>{ out.push(_syncClone(s[x.idx])); vistos.push(_syncStable(s[x.idx])); });
+      A.ins.filter(x=>x.after===after).forEach(x=>{ const st=_syncStable(l[x.idx]); const i=vistos.indexOf(st); if(i>=0) vistos.splice(i,1); else out.push(_syncClone(l[x.idx])); });
+    };
+    emitir(-1);
+    for(let i=0;i<b.length;i++){
+      const lv = A.map[i]>=0 ? l[A.map[i]] : undefined;
+      const sv = B.map[i]>=0 ? s[B.map[i]] : undefined;
+      const r = _syncMerge(b[i], lv, sv, path+'['+i+']', conf);
+      if(r!==undefined) out.push(r);
+      emitir(i);
+    }
+    return out;
+  }
+  const kOf = o=>String(o[key]);
+  const mB = new Map((b||[]).map(o=>[kOf(o),o])), mS = new Map(s.map(o=>[kOf(o),o]));
+  const mL = new Map(l.map(o=>[kOf(o),o]));
+  const out = [];
+  s.forEach(o=>{ const k=kOf(o); const r=_syncMerge(mB.get(k), mL.get(k), o, path+'['+k+']', conf); if(r!==undefined) out.push(r); });
+  l.forEach((o,i)=>{ const k=kOf(o); if(mS.has(k)) return;
+    const r=_syncMerge(mB.get(k), o, undefined, path+'['+k+']', conf); if(r===undefined) return;
+    if(i < l.length/2) out.unshift(r); else out.push(r); });
+  return out;
+}
+function _syncMerge(b, l, s, path, conf){
+  if(_syncEq(l,b)) return _syncClone(s);   // este usuario no lo tocó → gana el servidor
+  if(_syncEq(s,b)) return _syncClone(l);   // nadie más lo tocó → gana este usuario
+  if(_syncEq(l,s)) return _syncClone(l);
+  if(_syncIsObj(l) && _syncIsObj(s)){
+    const bb = _syncIsObj(b) ? b : {}; const out = {};
+    new Set([...Object.keys(bb),...Object.keys(l),...Object.keys(s)]).forEach(k=>{
+      const r=_syncMerge(bb[k], l[k], s[k], path?path+'.'+k:k, conf); if(r!==undefined) out[k]=r; });
+    return out;
+  }
+  if(Array.isArray(l) && Array.isArray(s)) return _syncMergeArr(Array.isArray(b)?b:[], l, s, path, conf);
+  conf.push(path||'(documento)');            // mismo dato cambiado por dos personas
+  return _syncClone(l);                       // decisión acordada: queda el último en guardar
+}
+function syncMerge3(b, l, s){ const conf=[]; const r=_syncMerge(b, l, s, '', conf); return {data:r===undefined?{}:r, conflictos:conf}; }
+
+// ── Interfaz: avisos, bloqueo, estado ──────────────────────────────
+function _syncCss(){
+  if(document.getElementById('sync-css')) return;
+  const st=document.createElement('style'); st.id='sync-css';
+  st.textContent=`#sync-toasts{position:fixed;right:18px;bottom:18px;z-index:99999;display:flex;flex-direction:column;gap:8px;max-width:380px;font-family:'DM Sans',system-ui,sans-serif}
+.sync-toast{padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.18);color:#fff;display:flex;gap:10px;align-items:flex-start}
+.sync-toast.err{background:#A32D2D}.sync-toast.warn{background:#B26A00}.sync-toast.info{background:#2F3A66}
+.sync-toast button{margin-left:auto;background:rgba(255,255,255,.18);border:none;color:#fff;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px;white-space:nowrap}
+#sync-block{position:fixed;inset:0;z-index:100000;background:rgba(15,20,40,.82);display:flex;align-items:center;justify-content:center;font-family:'DM Sans',system-ui,sans-serif}
+#sync-block .c{background:#fff;color:#14182C;border-radius:14px;padding:26px 28px;max-width:420px;text-align:center}
+#sync-block h3{margin:0 0 8px;font-size:17px}#sync-block p{margin:0 0 18px;font-size:13px;color:#555;line-height:1.5}
+#sync-block button{background:#7E84F2;color:#fff;border:none;border-radius:8px;padding:10px 22px;font-weight:600;cursor:pointer}
+#sync-status{position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:99998;padding:6px 14px;border-radius:20px;font:500 12px 'DM Sans',system-ui,sans-serif;color:#fff;background:#B26A00;display:none;box-shadow:0 4px 14px rgba(0,0,0,.2)}`;
+  document.head.appendChild(st);
+}
+function syncAviso(msg, tipo='info', accion=null, ms=7000){
+  _syncCss();
+  let box=document.getElementById('sync-toasts');
+  if(!box){ box=document.createElement('div'); box.id='sync-toasts'; document.body.appendChild(box); }
+  const t=document.createElement('div'); t.className='sync-toast '+tipo;
+  const span=document.createElement('span'); span.textContent=msg; t.appendChild(span);
+  if(accion){ const b=document.createElement('button'); b.textContent=accion.texto; b.onclick=()=>{ t.remove(); accion.fn(); }; t.appendChild(b); }
+  box.appendChild(t);
+  if(ms) setTimeout(()=>t.remove(), ms);
+  return t;
+}
+function syncBloquear(titulo, texto){
+  SYNC.blocked=true; _syncCss();
+  let o=document.getElementById('sync-block');
+  if(!o){ o=document.createElement('div'); o.id='sync-block'; document.body.appendChild(o); }
+  o.innerHTML='<div class="c"><h3></h3><p></p><button>Recargar</button></div>';
+  o.querySelector('h3').textContent=titulo; o.querySelector('p').textContent=texto;
+  o.querySelector('button').onclick=()=>location.reload();
+}
+function _syncEstado(msg){
+  _syncCss();
+  let e=document.getElementById('sync-status');
+  if(!e){ e=document.createElement('div'); e.id='sync-status'; document.body.appendChild(e); }
+  e.textContent=msg||''; e.style.display=msg?'block':'none';
+}
+function _syncActualizarEstado(){
+  const sucios=Object.keys(SYNC.dirty).filter(k=>SYNC.dirty[k]);
+  const pend=Object.keys(SYNC.pendingRemote);
+  if(!navigator.onLine) _syncEstado('Sin conexión — tus cambios NO se están guardando');
+  else if(sucios.length) _syncEstado('Hay cambios sin guardar — revisa los avisos');
+  else if(pend.length) _syncEstado('Hay cambios nuevos de otros usuarios — se mostrarán al cerrar esta ventana');
+  else _syncEstado('');
+}
+window.addEventListener('online', _syncActualizarEstado);
+window.addEventListener('offline', _syncActualizarEstado);
+
+// Registro de errores en Firestore (lo lee solo la administradora)
+async function syncRegistrarError(contexto, err){
+  try{
+    const ref=db.collection(FS_COL).doc('errores');
+    await db.runTransaction(async tx=>{
+      const snap=await tx.get(ref);
+      const items=snap.exists?(snap.data().items||[]):[];
+      items.unshift({fecha:new Date().toISOString(), usuario:auth.currentUser?auth.currentUser.email:'?',
+        app:SYNC_APP, version:APP_VERSION, contexto:syncNeutralizar(String(contexto)).slice(0,200),
+        error:syncNeutralizar(String(err&&(err.code||err.message)||err)).slice(0,300)});
+      tx.set(ref,{items:items.slice(0,300), _v:APP_VERSION, _rev:_syncRevSig(snap.exists?snap.data():null)});
+    });
+  }catch(_){ /* si tampoco se puede registrar, el aviso en pantalla ya se mostró */ }
+}
+
+// ¿Es buen momento para refrescar la pantalla? (nadie escribiendo, sin ventanas abiertas)
+function syncPantallaLibre(){
+  const a=document.activeElement;
+  if(a && (['INPUT','TEXTAREA','SELECT'].includes(a.tagName) || a.isContentEditable)) return false;
+  if(document.querySelector('.open, #modal-coincidencias')) return false;
+  const ovs=document.querySelectorAll('[id$="-ov"],[id$="-overlay"],[id$="Overlay"],[id$="-modal"]');
+  for(const o of ovs){
+    if(o.id==='sync-block') continue;
+    const cs = getComputedStyle(o);
+    const visible = o.isConnected && cs.display!=='none' && cs.visibility!=='hidden'
+                 && cs.pointerEvents!=='none' && parseFloat(cs.opacity||'1')>0;
+    if(visible) return false; // ventana abierta (fijas con clase "open" o creadas al vuelo)
+  }
+  return true;
+}
+
+// ── Carga inicial ──────────────────────────────────────────────────
+function syncRegistrar(docId, adapter){ SYNC.adapters[docId]=adapter; }
+function syncFijarBase(docId, serverData){ SYNC.base[docId] = _syncServ(docId, serverData); SYNC.rev[docId] = _syncRev(serverData); }
+
+function syncVerificarVersion(cfg){
+  const min = cfg && typeof cfg.version_minima==='number' ? cfg.version_minima : 0;
+  if(min > APP_VERSION){
+    syncBloquear('Hay una versión nueva', 'Esta pestaña tiene una versión anterior de la herramienta. Recarga la página para seguir trabajando sin riesgo de perder información.');
+    return false;
+  }
+  return true;
+}
+
+function syncLimpiarNavegador(){
+  try{ Object.keys(localStorage).filter(k=>k.indexOf('levapan_')===0).forEach(k=>localStorage.removeItem(k)); }catch(_){}
+}
+
+// ── Guardado seguro ────────────────────────────────────────────────
+function syncGuardar(docId){
+  if(!SYNC.ready || SYNC.blocked){
+    if(!SYNC.blocked) syncAviso('No se pudo guardar: la herramienta no terminó de cargar. Recarga la página.', 'err', null, 0);
+    return Promise.resolve(false);
+  }
+  const prev = SYNC.inFlight[docId] || Promise.resolve();
+  const p = prev.then(()=>_syncGuardarAhora(docId));
+  const marca = p.finally(()=>{ if(SYNC.inFlight[docId]===marca) delete SYNC.inFlight[docId]; });
+  SYNC.inFlight[docId] = marca;
+  return p;
+}
+async function _syncGuardarAhora(docId, intento=0){
+  const ad = SYNC.adapters[docId];
+  const local = syncLimpiar(ad.get());
+  const base = SYNC.base[docId];
+  // Sin cambios respecto a lo último sincronizado: no se lee ni se escribe nada (ahorra cupo y transferencia)
+  if(base!==undefined && _syncEq(local, base) && !SYNC.dirty[docId]) return true;
+  const ref = db.collection(FS_COL).doc(docId);
+  let resultado, revNueva, conflictos=[];
+  try{
+    const r = await db.runTransaction(async tx=>{
+      const snap = await tx.get(ref);
+      const raw = snap.exists ? snap.data() : undefined;
+      const server = raw ? _syncServ(docId, raw) : undefined;
+      let datos;
+      conflictos = [];
+      if(server===undefined) datos = local;
+      else { const m=syncMerge3(base===undefined?{}:base, local, server); datos=m.data; conflictos=m.conflictos; }
+      const rev = _syncRevSig(raw);
+      tx.set(ref, Object.assign({}, datos, {_v:APP_VERSION, _rev:rev}));
+      return {datos, rev};
+    });
+    resultado = r.datos; revNueva = r.rev;
+  }catch(e){
+    // Mucha concurrencia: Firestore agotó sus reintentos internos → se reintenta unas veces más antes de avisar
+    if(e && ['aborted','failed-precondition'].includes(e.code) && intento<4){
+      await new Promise(r=>setTimeout(r, 150+Math.random()*450));
+      return _syncGuardarAhora(docId, intento+1);
+    }
+    SYNC.dirty[docId]=true; _syncActualizarEstado();
+    const permiso = e && e.code==='permission-denied';
+    syncAviso((permiso
+      ? 'No se guardó tu cambio en '+(ad.label||docId)+': la base lo rechazó para proteger la información. Recarga la página e inténtalo de nuevo.'
+      : 'No se guardó tu cambio en '+(ad.label||docId)+'. Revisa tu conexión.'), 'err',
+      permiso ? {texto:'Recargar', fn:()=>location.reload()} : {texto:'Reintentar', fn:()=>syncGuardar(docId)}, 0);
+    syncRegistrarError('guardar '+docId, e);
+    return false;
+  }
+  SYNC.dirty[docId]=false;
+  if(conflictos.length) syncAviso('Otra persona cambió el mismo dato al mismo tiempo en '+(ad.label||docId)+'. Quedó tu versión.', 'warn');
+  // El servidor quedó = resultado (revisión revNueva), que contiene todo lo que se envió (local).
+  // Por eso "local" es la nueva base común: así, si el resultado trae cambios de otros y su
+  // aplicación queda en espera (ventana abierta), lo que se borre después localmente no "revive".
+  SYNC.base[docId] = local;
+  // Si llegó algo más nuevo mientras se guardaba, se usa eso.
+  const tarde = SYNC.tarde[docId]; delete SYNC.tarde[docId];
+  if(tarde && tarde.rev > revNueva) _syncAplicarRemoto(docId, tarde.data, tarde.rev);
+  else if(_syncEq(resultado, local)){ SYNC.base[docId]=resultado; SYNC.rev[docId]=revNueva; delete SYNC.pendingRemote[docId]; }
+  else _syncAplicarRemoto(docId, resultado, revNueva);
+  _syncActualizarEstado();
+  return true;
+}
+
+// ── Cambios de otros usuarios ─────────────────────────────────────
+function _syncAplicarRemoto(docId, server, rev){
+  if(!syncPantallaLibre()){
+    const p = SYNC.pendingRemote[docId];
+    if(!p || rev > p.rev) SYNC.pendingRemote[docId] = {data:server, rev};
+    _syncActualizarEstado(); return;
+  }
+  const ad = SYNC.adapters[docId];
+  const base = SYNC.base[docId];
+  const local = syncLimpiar(ad.get());
+  // Conserva cambios locales no guardados (si un guardado falló)
+  const nuevo = (base===undefined) ? server : syncMerge3(base, local, server).data;
+  SYNC.base[docId] = server; SYNC.rev[docId] = rev;
+  delete SYNC.pendingRemote[docId];
+  ad.set(_syncClone(nuevo));
+  if(!_syncEq(nuevo, server)) SYNC.dirty[docId]=true;
+  _syncActualizarEstado();
+  if(typeof SYNC.onRefresh==='function'){ try{ SYNC.onRefresh(docId); }catch(e){ console.warn('[Sync] refresco',e); } }
+}
+function syncEscuchar(docIds){
+  docIds.forEach(docId=>{
+    const un = db.collection(FS_COL).doc(docId).onSnapshot({includeMetadataChanges:false}, snap=>{
+      if(snap.metadata && (snap.metadata.hasPendingWrites || snap.metadata.fromCache)) return;
+      if(docId==='config'){ syncVerificarVersion(snap.exists?snap.data():null); return; }
+      if(!SYNC.adapters[docId] || !snap.exists) return;
+      const raw = snap.data(); const rev = _syncRev(raw);
+      if(rev <= (SYNC.rev[docId]||0)) return;                 // ya lo tengo (o es más viejo)
+      const server = _syncServ(docId, raw);
+      if(SYNC.inFlight[docId]){                               // guardando: se resuelve al terminar
+        if(!SYNC.tarde[docId] || rev > SYNC.tarde[docId].rev) SYNC.tarde[docId] = {rev, data:server};
+        return;
+      }
+      _syncAplicarRemoto(docId, server, rev);
+    }, err=>{ console.warn('[Sync] escucha',docId,err); });
+    SYNC.unsubs.push(un);
+  });
+  // Aplicar lo diferido cuando la pantalla quede libre
+  setInterval(()=>{
+    if(!Object.keys(SYNC.pendingRemote).length || !syncPantallaLibre()) return;
+    Object.keys(SYNC.pendingRemote).forEach(id=>{ const p=SYNC.pendingRemote[id]; if(!SYNC.inFlight[id] && p.rev > (SYNC.rev[id]||0)) _syncAplicarRemoto(id, p.data, p.rev); else if(p.rev <= (SYNC.rev[id]||0)) delete SYNC.pendingRemote[id]; });
+  }, 1500);
+}
+
+// Transacción de lectura-modificación-escritura para documentos que no
+// están en memoria (actividad, vínculos entre IT HUB y Maestro).
+async function syncModificar(docId, fn){
+  const ref=db.collection(FS_COL).doc(docId);
+  return db.runTransaction(async tx=>{
+    const snap=await tx.get(ref);
+    const raw = snap.exists ? snap.data() : undefined;
+    const actual = raw ? syncLimpiar(_syncSinV(raw)) : undefined;
+    const nuevo = await fn(_syncClone(actual));
+    if(nuevo===null || nuevo===undefined) return actual; // sin cambios
+    const limpio = syncLimpiar(nuevo);
+    tx.set(ref, Object.assign({}, limpio, {_v:APP_VERSION, _rev:_syncRevSig(raw)}));
+    return limpio;
+  });
+}
+async function syncRegistrarActividad(tipo, descripcion){
+  if(!SYNC.ready) return;
+  try{
+    await syncModificar('actividad', act=>{
+      const eventos = (act && act.eventos) || [];
+      const usuario = auth.currentUser ? auth.currentUser.email.split('@')[0] : 'sistema';
+      const nuevo = { id:Date.now()+Math.floor(Math.random()*1000), tipo, descripcion:String(descripcion||''), usuario, fecha:new Date().toISOString() };
+      return { eventos:[nuevo, ...eventos].slice(0,50) };
+    });
+  }catch(e){ console.warn('[Actividad] Error:', e); syncRegistrarError('actividad', e); }
+}
+// Confirmación propia (no usa confirm() del navegador). opciones: [{id, texto, marcado}]
+// seleccion (opcional): {etiqueta, valores:[...], valor, vacio} → se entrega como 2.º argumento de alAceptar
+function syncConfirmar({titulo, texto, botonOk='Continuar', peligro=true, opciones=null, seleccion=null}, alAceptar){
+  _syncCss();
+  const prev=document.getElementById('sync-confirm-overlay'); if(prev) prev.remove();
+  const ov=document.createElement('div'); ov.id='sync-confirm-overlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:100001;background:rgba(15,20,40,.6);display:flex;align-items:center;justify-content:center;font-family:\'DM Sans\',system-ui,sans-serif';
+  const c=document.createElement('div'); c.style.cssText='background:#fff;color:#14182C;border-radius:14px;padding:24px 26px;max-width:480px;width:calc(100% - 40px);box-shadow:0 12px 40px rgba(0,0,0,.25)';
+  const h=document.createElement('h3'); h.style.cssText='margin:0 0 10px;font-size:16px'; h.textContent=titulo; c.appendChild(h);
+  String(texto).split('\n').forEach(par=>{ const p=document.createElement('p'); p.style.cssText='margin:0 0 10px;font-size:13px;line-height:1.5;color:#444'; p.textContent=par; c.appendChild(p); });
+  const checks=[];
+  if(opciones&&opciones.length){
+    const box=document.createElement('div'); box.style.cssText='margin:6px 0 14px;display:flex;flex-direction:column;gap:6px;font-size:13px';
+    opciones.forEach(o=>{ const l=document.createElement('label'); l.style.cssText='display:flex;gap:8px;align-items:center;cursor:pointer';
+      const i=document.createElement('input'); i.type='checkbox'; i.checked=!!o.marcado; i.dataset.id=o.id; checks.push(i);
+      l.appendChild(i); l.appendChild(document.createTextNode(o.texto)); box.appendChild(l); });
+    c.appendChild(box);
+  }
+  let sel=null;
+  if(seleccion&&seleccion.valores){
+    const l=document.createElement('label'); l.style.cssText='display:block;margin:6px 0 14px;font-size:13px;color:#444';
+    if(seleccion.etiqueta){ l.appendChild(document.createTextNode(seleccion.etiqueta)); l.appendChild(document.createElement('br')); }
+    sel=document.createElement('select'); sel.id='sync-confirm-sel'; sel.style.cssText='margin-top:6px;width:100%;padding:8px;border:1px solid #ccc;border-radius:8px;font-size:13px';
+    if(seleccion.vacio){ const o=document.createElement('option'); o.value=''; o.textContent=seleccion.vacio; sel.appendChild(o); }
+    seleccion.valores.forEach(v=>{ const o=document.createElement('option'); o.value=v; o.textContent=v; sel.appendChild(o); });
+    sel.value = seleccion.valores.includes(seleccion.valor) ? seleccion.valor : (seleccion.vacio?'':seleccion.valores[0]);
+    l.appendChild(sel); c.appendChild(l);
+  }
+  const fila=document.createElement('div'); fila.style.cssText='display:flex;gap:10px;justify-content:flex-end;margin-top:8px';
+  const no=document.createElement('button'); no.textContent='Cancelar'; no.style.cssText='background:#eee;color:#333;border:none;border-radius:8px;padding:9px 18px;cursor:pointer;font-weight:600';
+  const si=document.createElement('button'); si.textContent=botonOk; si.style.cssText='background:'+(peligro?'#A32D2D':'#7E84F2')+';color:#fff;border:none;border-radius:8px;padding:9px 18px;cursor:pointer;font-weight:600';
+  no.onclick=()=>ov.remove();
+  si.onclick=()=>{ const elegidas=checks.filter(i=>i.checked).map(i=>i.dataset.id); const valor=sel?sel.value:undefined; ov.remove(); alAceptar(elegidas, valor); };
+  fila.appendChild(no); fila.appendChild(si); c.appendChild(fila); ov.appendChild(c); document.body.appendChild(ov);
+  no.focus();
+}
+// Última actividad registrada (opcionalmente de un usuario cuyo correo empieza por "prefijo")
+async function syncUltimaActividad(prefijo){
+  try{
+    const snap=await db.collection(FS_COL).doc('actividad').get({source:'server'});
+    const ev=(snap.exists?(snap.data().eventos||[]):[]).filter(e=>!prefijo || String(e.usuario||'').toLowerCase().startsWith(prefijo.toLowerCase()));
+    ev.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+    return {ultima: ev[0]||null, cantidad: ev.length, eventos: ev};
+  }catch(e){ return {ultima:null, cantidad:0, eventos:[]}; }
+}
+function syncFechaLegible(iso){ try{ const d=new Date(iso); return isNaN(d)?String(iso||'desconocida'):d.toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}); }catch(_){ return String(iso); } }
+// ═══════════════════════════ fin SYNC SEGURO ══════════════════════
+
+// ── Adaptadores Maestro ──
+syncRegistrar('maestro_datos',     {label:'Proyectos del Maestro',
+  get:()=>({datos:DATOS,ingdata:INGDATA}),
+  set:d=>{ _mCache.datos={datos:d.datos||[],ingdata:d.ingdata||{}}; DATOS=_mCache.datos.datos; INGDATA=_mCache.datos.ingdata; }});
+syncRegistrar('maestro_sop',       {label:'Soportes',
+  get:()=>({items:SOPORTES}),
+  set:d=>{ _mCache.sop=d.items||[]; SOPORTES=_mCache.sop; }});
+syncRegistrar('maestro_pmo',       {label:'Avances de proyectos',
+  get:()=>({pmo:_mCache.pmo||{}}),
+  set:d=>{ _mCache.pmo=d.pmo||{}; }});
+syncRegistrar('maestro_versiones', {label:'Versiones',
+  get:()=>({items:_mCache.versiones||[]}),
+  set:d=>{ _mCache.versiones=d.items||[]; }});
 
 let _mCache = { datos:{datos:[],ingdata:{}}, sop:[], pmo:{}, versiones:[] };
 let _mReady = false;
 
 function mfsSet(docId, data){
-  if(!_mReady) return;
-  db.collection(FS_COL).doc(docId).set(data)
-    .catch(e=>console.warn("[Firestore Maestro] Error:",docId,e));
+  // El estado ya está en memoria; el guardado seguro relee el servidor y combina.
+  syncGuardar(docId);
 }
 
 // Comparte el mismo documento "actividad" en Firestore que el IT HUB principal
 async function registrarActividad(tipo, descripcion){
   if(!_mReady) return;
-  try {
-    const ref = db.collection(FS_COL).doc("actividad");
-    const snap = await ref.get();
-    const eventos = snap.exists ? (snap.data().eventos||[]) : [];
-    const usuario = auth.currentUser ? auth.currentUser.email.split("@")[0] : "sistema";
-    const nuevo = { id:Date.now(), tipo, descripcion, usuario, fecha:new Date().toISOString() };
-    await ref.set({ eventos: [nuevo,...eventos].slice(0,50) });
-  } catch(e){ console.warn("[Actividad Maestro] Error:", e); }
+  return syncRegistrarActividad(tipo, descripcion);
 }
 
 async function initMaestroFirestore(){
   const loading=document.getElementById("fs-loading");
   if(loading) loading.style.display="flex";
+  syncLimpiarNavegador();
   try {
-    const docs=["maestro_datos","maestro_sop","maestro_pmo","maestro_versiones"];
-    const snaps=await Promise.all(docs.map(d=>db.collection(FS_COL).doc(d).get()));
-    snaps.forEach((snap,i)=>{
-      if(!snap.exists) return;
-      const d=snap.data();
-      if(i===0) _mCache.datos    ={datos:d.datos||[],ingdata:d.ingdata||{}};
-      if(i===1) _mCache.sop      =d.items||[];
-      if(i===2) _mCache.pmo      =d.pmo||{};
-      if(i===3) _mCache.versiones=d.items||[];
-    });
+    const docs=["maestro_datos","maestro_sop","maestro_pmo","maestro_versiones","config"];
+    let snaps;
+    // "config" es opcional: si no existe o no hay permiso de leerla, se sigue sin control de versión
+    const leerConfig = db.collection(FS_COL).doc('config').get({source:'server'}).catch(()=>({exists:false}));
+    try { snaps=await Promise.all([...docs.slice(0,4).map(d=>db.collection(FS_COL).doc(d).get({source:'server'})), leerConfig]); }
+    catch(e){
+      syncRegistrarError('carga inicial', e);
+      syncBloquear('No se pudo conectar con la base de datos', 'Para proteger la información, el Maestro no se puede usar sin conexión. Revisa tu red y recarga la página.');
+      throw e;
+    }
+    const raw={}; snaps.forEach((snap,i)=>{ if(snap.exists) raw[docs[i]]=snap.data(); });
+    if(!raw.maestro_datos){
+      syncRegistrarError('carga inicial', 'sin maestro_datos');
+      syncBloquear('La información no llegó completa', 'Para proteger la información, el Maestro no se abre con datos incompletos. Recarga la página en un momento.');
+      throw new Error('carga incompleta');
+    }
+    if(!syncVerificarVersion(raw.config)) throw new Error('versión desactualizada');
+    const L = id => raw[id] ? syncLimpiar(_syncSinV(raw[id])) : undefined;
+    const md=L('maestro_datos'); _mCache.datos={datos:md.datos||[],ingdata:md.ingdata||{}};
+    if(L('maestro_sop'))       _mCache.sop      =L('maestro_sop').items||[];
+    if(L('maestro_pmo'))       _mCache.pmo      =L('maestro_pmo').pmo||{};
+    if(L('maestro_versiones')) _mCache.versiones=L('maestro_versiones').items||[];
+    _load();
+    Object.keys(SYNC.adapters).forEach(id=>syncFijarBase(id, raw[id]));
+    _mReady=true; SYNC.ready=true;
+    syncEscuchar([...Object.keys(SYNC.adapters), 'config']);
     console.log("[Firestore Maestro] Datos cargados correctamente.");
-  } catch(e){
-    console.warn("[Firestore Maestro] No disponible, usando localStorage:",e);
-    try{const r=localStorage.getItem("levapan_maestro_v1");if(r){const p=JSON.parse(r);_mCache.datos={datos:p.datos||[],ingdata:p.ingdata||{}};}}catch(_){}
-    try{const r=localStorage.getItem("levapan_maestro_sop_v1");if(r)_mCache.sop=JSON.parse(r);}catch(_){}
-    try{const r=localStorage.getItem("levapan_maestro_pmo_v1");if(r)_mCache.pmo=JSON.parse(r);}catch(_){}
-    try{const r=localStorage.getItem("levapan_maestro_versiones_v1");if(r)_mCache.versiones=JSON.parse(r);}catch(_){}
   } finally {
-    _mReady=true;
     if(loading) loading.style.display="none";
   }
 }
@@ -707,7 +1146,7 @@ function loginUser(){
   if(!email||!pass){errEl.textContent="Ingresa tu correo y contraseña.";return;}
   auth.signInWithEmailAndPassword(email,pass).catch(()=>{errEl.textContent="Correo o contraseña incorrectos.";});
 }
-function logoutUser(){ auth.signOut(); }
+function logoutUser(){ auth.signOut().then(()=>location.reload()); }
 
 
 function _fmtFechaCorta(ts){
@@ -1032,7 +1471,9 @@ function importarIngenieroJSON(event, ing){
       const raw = JSON.parse(e.target.result);
       if(!raw.version||!raw.version.startsWith("levapan_eng"))
         throw new Error("Formato no reconocido.");
+      const aplicar = ()=>{
       mergeIngenieroJSON(ing, {datos:raw.datos||[],pmo:raw.pmo||{},soportes:raw.soportes||[]});
+      registrarActividad('importacion_ingeniero', 'Archivo de '+ing+' cargado ('+(raw.fecha?syncFechaLegible(raw.fecha):'sin fecha')+')');
       const card = document.getElementById("card-"+ing);
       if(card){
         card.classList.add("loaded");
@@ -1042,6 +1483,19 @@ function importarIngenieroJSON(event, ing){
           <div style="font-size:10px;color:var(--gray);margin-top:2px">${new Date(raw.fecha).toLocaleDateString('es-CO')}</div>`;
       }
       update();
+      };
+      syncUltimaActividad(ing).then(({ultima, eventos})=>{
+        const fArchivo = raw.fecha ? syncFechaLegible(raw.fecha) : 'sin fecha';
+        const posteriores = raw.fecha ? eventos.filter(e=>String(e.fecha) > String(raw.fecha)).length : eventos.length;
+        const viejo = !raw.fecha || posteriores>0;
+        syncConfirmar({
+          titulo: 'Cargar archivo de '+ing,
+          texto: 'El archivo es del '+fArchivo+' y trae '+(raw.datos||[]).length+' proyectos y '+(raw.soportes||[]).length+' soportes. Al cargarlo, los datos de '+ing+' (estado y descripción de sus proyectos, sus avances por etapa y sus soportes) quedarán como están en el archivo.'
+            + (viejo ? '\n⚠️ '+ing+' registró '+posteriores+' cambio(s) directamente en el Maestro después de esa fecha'+(ultima?' (último: '+syncFechaLegible(ultima.fecha)+')':'')+'. Si continúas, esos cambios se perderán.' : '\nNo hay cambios de '+ing+' en el Maestro posteriores al archivo.'),
+          botonOk: viejo ? 'Cargar de todas formas' : 'Cargar archivo',
+          peligro: viejo
+        }, aplicar);
+      });
     }catch(err){ alert("Error al importar "+ing+": "+err.message); }
     event.target.value = "";
   };
@@ -1179,23 +1633,20 @@ function eliminarProyectoMaestro(idProy){
   // Si estaba vinculado a una iniciativa del IT HUB, limpiar esa referencia
   // para que no quede un botón de "Cronograma de proyecto" apuntando a nada.
   if(idIniciativaVinculada!=null){
-    db.collection(FS_COL).doc('demanda').get().then(snap=>{
-      if(!snap.exists) return;
-      const data = snap.data();
-      const overrides = data.overrides||{};
-      const custom = data.custom||[];
+    syncModificar('demanda', dem=>{
+      if(!dem) return null;
+      const overrides = dem.overrides||{};
+      const custom = dem.custom||[];
       let cambiado = false;
       if(overrides[idIniciativaVinculada] && overrides[idIniciativaVinculada].escalado_a){
-        delete overrides[idIniciativaVinculada].escalado_a;
-        cambiado = true;
+        delete overrides[idIniciativaVinculada].escalado_a; cambiado = true;
       }
       const ci = custom.findIndex(c=>c._id===idIniciativaVinculada);
-      if(ci>=0 && custom[ci].escalado_a){
-        delete custom[ci].escalado_a;
-        cambiado = true;
-      }
-      if(cambiado) db.collection(FS_COL).doc('demanda').set({overrides, custom});
-    }).catch(e=>console.warn('[Eliminar proyecto] No se pudo limpiar el vínculo en demanda:', e));
+      if(ci>=0 && custom[ci].escalado_a){ delete custom[ci].escalado_a; cambiado = true; }
+      return cambiado ? {overrides, custom} : null;
+    }).catch(e=>{ console.warn('[Eliminar proyecto] No se pudo limpiar el vínculo en demanda:', e);
+      syncRegistrarError('limpiar vínculo en demanda', e);
+      syncAviso('El proyecto se eliminó, pero no se pudo quitar la marca de "escalada" en la iniciativa del IT HUB. Avísale a la administradora.', 'warn', null, 0); });
   }
 
   registrarActividad('proyecto_eliminado', 'Proyecto eliminado: "'+nombre+'"');
@@ -1203,14 +1654,113 @@ function eliminarProyectoMaestro(idProy){
   update();
 }
 
-function toggleVincularIthub(idProy){
-  const d = DATOS.find(x=>x._id===idProy); if(!d) return;
-  d.vinculado_ithub = !d.vinculado_ithub;
-  _save();
-  registrarActividad(d.vinculado_ithub?'vinculado_ithub':'desvinculado_ithub',
-    (d.vinculado_ithub?'Proyecto vinculado a IT HUB: "':'Proyecto desvinculado de IT HUB: "')+d.req+'"');
+// ── Vincular un proyecto del Maestro al IT HUB ──
+// Al vincular, el proyecto también queda como iniciativa en Demanda del IT HUB
+// (una sola vez: si ya tiene iniciativa, solo se vuelve a mostrar).
+const AREAS_ITHUB = ['Financiera','Supply','Comercial','Mercadeo','Plantas','Legal','Países','Administrativo','Biolev'];
+const _vinculando = new Set();
+function _refrescarPanelVinculo(idProy){
+  const d = DATOS.find(x=>x._id===idProy);
   const panel = document.getElementById("pmoPanelContent");
-  if(panel) panel.innerHTML = renderPMODetail(d, getPMO(d._id));
+  if(d && panel) panel.innerHTML = renderPMODetail(d, getPMO(d._id));
+}
+// ¿La iniciativa existe en el documento de demanda? (base, propia o modificada)
+function _iniciativaEnDemanda(dm, idIni){
+  if(idIni===undefined || idIni===null || idIni==='') return false;
+  dm = dm || {};
+  if((dm.custom||[]).some(c=>c && c._id===idIni)) return true;
+  if(dm.overrides && dm.overrides[String(idIni)]) return true;
+  // Iniciativas base del IT HUB (ids pequeños): existen salvo que se hayan eliminado
+  return typeof idIni==='number' && idIni < 100000 && !(dm.eliminadas||[]).includes(idIni);
+}
+function _iniciativaDeProyecto(dm, idProy){
+  dm = dm || {};
+  const c = (dm.custom||[]).find(x=>x && x.proyecto_maestro===idProy);
+  if(c) return c._id;
+  const o = Object.values(dm.overrides||{}).find(x=>x && x.proyecto_maestro===idProy);
+  return o ? o._id : null;
+}
+async function toggleVincularIthub(idProy){
+  const d = DATOS.find(x=>x._id===idProy); if(!d) return;
+  if(_vinculando.has(idProy)) return;
+  if(d.vinculado_ithub){
+    d.vinculado_ithub = false;
+    _save();
+    registrarActividad('desvinculado_ithub', 'Proyecto desvinculado de IT HUB: "'+d.req+'"');
+    _refrescarPanelVinculo(idProy);
+    return;
+  }
+  // ¿Ya tiene su iniciativa en Demanda? → solo se vincula, sin crear nada
+  let dm;
+  try{
+    const snap = await db.collection(FS_COL).doc('demanda').get({source:'server'});
+    dm = snap.exists ? syncLimpiar(snap.data()) : {};
+  }catch(e){
+    syncRegistrarError('vincular a IT HUB (leer demanda)', e);
+    syncAviso('No se pudo consultar el IT HUB. No se hizo ningún cambio; revisa tu conexión e inténtalo de nuevo.', 'err', null, 0);
+    return;
+  }
+  const actual = DATOS.find(x=>x._id===idProy); if(!actual) return;
+  if(_iniciativaEnDemanda(dm, actual.escalado_desde_demanda) || _iniciativaDeProyecto(dm, idProy)){
+    _vincularConIniciativa(idProy, null);
+    return;
+  }
+  syncConfirmar({
+    titulo: 'Vincular al IT HUB',
+    texto: 'El proyecto "'+actual.req+'" aparecerá en la vista de Proyectos del IT HUB y también se creará como iniciativa en Demanda, en estado "En proceso".\nElige el área de negocio de la iniciativa:',
+    botonOk: 'Vincular', peligro: false,
+    seleccion: {valores: AREAS_ITHUB, valor: actual.area, vacio: 'Elige un área…'}
+  }, (_, area)=>{
+    if(!area){ syncAviso('Elige un área para poder vincular el proyecto.', 'warn'); return; }
+    _vincularConIniciativa(idProy, area);
+  });
+}
+async function _vincularConIniciativa(idProy, area){
+  _vinculando.add(idProy);
+  try{
+    let d = DATOS.find(x=>x._id===idProy); if(!d) return;
+    let idIni = null, creada = false;
+    // 1) Demanda: reutiliza la iniciativa del proyecto o crea una nueva (transacción, sin pisar nada)
+    try{
+      await syncModificar('demanda', dm=>{
+        creada = false; idIni = null;
+        dm = dm || {};
+        const p = DATOS.find(x=>x._id===idProy) || d;
+        if(_iniciativaEnDemanda(dm, p.escalado_desde_demanda)){ idIni = p.escalado_desde_demanda; return null; }
+        const ex = _iniciativaDeProyecto(dm, idProy);
+        if(ex!==null){ idIni = ex; return null; }
+        if(!area) return null; // sin área no se crea (no debería pasar)
+        dm.custom = dm.custom || [];
+        dm.overrides = dm.overrides || {};
+        const usados = new Set([...dm.custom.map(c=>c&&c.codigo), ...Object.values(dm.overrides).map(o=>o&&o.codigo)].filter(Boolean));
+        let codigo = p.codigo && !usados.has(p.codigo) ? p.codigo : generarCodigoUnico('IA', p.tipo||'', usados);
+        let nuevoId = Date.now();
+        while(dm.custom.some(c=>c&&c._id===nuevoId)) nuevoId++;
+        dm.custom.push({
+          _id: nuevoId, area, sub: area, req: p.req, desc: p.desc||'', brief: p.brief||p.desc||'',
+          estado: 'En proceso', impacto: p.impacto||'Medio', complejidad: p.complejidad||'Media',
+          tipo: 'Desarrollo a medida', sistema: 'Por definir', cuad: p.cuad||'E', procesos: false,
+          codigo, escalado_a: 'IA Aplicada', proyecto_maestro: idProy
+        });
+        idIni = nuevoId; creada = true;
+        return dm;
+      });
+    }catch(e){
+      syncRegistrarError('vincular a IT HUB (crear iniciativa)', e);
+      syncAviso('No se pudo crear la iniciativa en el IT HUB. El proyecto no se vinculó; inténtalo de nuevo.', 'err', null, 0);
+      return;
+    }
+    if(idIni===null){ syncAviso('No se pudo vincular: falta elegir el área de negocio.', 'warn'); return; }
+    // 2) Maestro: marca el proyecto como vinculado y lo amarra a su iniciativa
+    d = DATOS.find(x=>x._id===idProy);
+    if(!d){ syncAviso('Este proyecto ya no existe en el Maestro (alguien lo eliminó).', 'warn', null, 0); return; }
+    d.vinculado_ithub = true;
+    d.escalado_desde_demanda = idIni;
+    _save();
+    registrarActividad('vinculado_ithub', 'Proyecto vinculado a IT HUB: "'+d.req+'"'+(creada?' (creada la iniciativa en Demanda)':''));
+    if(creada) syncAviso('Listo: el proyecto quedó vinculado y se creó su iniciativa en Demanda del IT HUB.', 'info');
+    _refrescarPanelVinculo(idProy);
+  } finally { _vinculando.delete(idProy); }
 }
 function refrescarPanelPMO(id){
   if(!document.getElementById("pmoPanelOverlay")?.classList.contains("open")) return;
@@ -1775,7 +2325,7 @@ function renderProyectos(lista,all){
     if(mf.length&&xf.length){const mn=new Date(Math.min(...mf)),mx=new Date(Math.max(...xf));const sp=Math.max(1,mx-mn);const hp=Math.round((hoy-mn)/sp*100);mg=`<div style="position:relative;height:12px;background:var(--off);border-radius:3px;overflow:hidden;min-width:90px">${ETAPAS_BASE.map(e=>{const ed=pmo.etapas?.[e.id]||{};if(!ed.inicio||!ed.fin)return"";const s=Math.max(0,Math.round((new Date(ed.inicio)-mn)/sp*100));const w=Math.max(2,Math.round((new Date(ed.fin)-new Date(ed.inicio))/sp*100));return`<div style="position:absolute;top:0;height:100%;left:${s}%;width:${w}%;background:${e.color};opacity:.8"></div>`;}).join("")}<div style="position:absolute;top:0;bottom:0;width:2px;background:rgba(2,128,144,.8);left:${Math.max(0,Math.min(100,hp))}%"></div></div>`;}
     const chips=(d.ing||[]).map(ing=>`<span class="ing-chip ing-chip-${ing}">${ing}</span>`).join('');
     return `<tr class="eng-row" data-id="${d._id}"><td style="padding:10px 12px;min-width:190px"><div style="font-size:11px;font-weight:600;color:${ac};margin-bottom:2px">${d.area}</div><span class="editable-name" onclick="editNombre(${d._id},event)">${d.req}</span>
-              ${d.desc?`<div style="font-size:11px;color:var(--gray);margin-top:2px;font-style:italic;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${d.desc}">${d.desc}</div>`:'<span class="editable-name" onclick="editDescProy(${d._id},event)" style="font-size:11px;color:var(--border);font-style:italic;font-weight:400;">+ Añadir descripción</span>'}
+              ${d.desc?`<div style="font-size:11px;color:var(--gray);margin-top:2px;font-style:italic;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${d.desc}">${d.desc}</div>`:`<span class="editable-name" onclick="editDescProy(${d._id},event)" style="font-size:11px;color:var(--border);font-style:italic;font-weight:400;">+ Añadir descripción</span>`}
             </td><td style="padding:8px 10px">${chips}</td><td style="padding:10px 12px" onclick="event.stopPropagation()">${renderTipoBadge(d._id,d.tipo)}</td><td style="padding:10px 12px" onclick="event.stopPropagation()">${renderEstadoBadge(d._id,d.estado)}</td><td style="padding:10px 12px"><div style="display:flex;align-items:center;gap:6px"><div style="flex:1;height:5px;background:var(--off);border-radius:2px;min-width:60px;overflow:hidden"><div style="height:100%;width:${prog}%;background:${prog===100?"#1D9E75":prog>50?"#028090":"#378ADD"}"></div></div><span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--gray)">${prog}%</span></div></td><td style="padding:10px 8px">${mg}</td><td style="padding:10px 12px;font-family:'DM Mono',monospace;font-size:11px;color:var(--gray);white-space:nowrap">${hEst>0?hEst.toFixed(1)+"h":"&#x2014;"}${hReal>0?" / "+hReal.toFixed(1)+"h real":""}</td></tr>`;
   }).join("");
   el.innerHTML=`<div class="pmo-main">${kpis}<div class="pmo-table-wrap"><table class="pmo-table"><thead><tr><th style="min-width:190px">Proyecto</th><th style="min-width:120px">Ingeniero(s)</th><th style="min-width:140px">Tipo</th><th style="min-width:140px">Estado</th><th style="min-width:110px">Avance</th><th style="min-width:100px">Gantt</th><th>Horas</th></tr></thead><tbody>${filas}</tbody></table></div></div>`;
@@ -1988,7 +2538,7 @@ document.querySelectorAll(".filter-btn[data-filter]").forEach(btn=>{
     else if(activeSection==="soporte")renderSoporte();
   });
 });
-document.getElementById("searchInput").addEventListener("input",e=>{_searchQ=e.target.value.trim();document.getElementById("clearBtn").classList.toggle("visible",hasFilters());if(activeSection==="proyectos")update();else if(activeSection==="soporte")renderSoporte();else if(activeSection==="dashboard")renderDashboard();});
+document.getElementById("searchInput").addEventListener("input",e=>{_searchQ=syncNeutralizar(e.target.value.trim());document.getElementById("clearBtn").classList.toggle("visible",hasFilters());if(activeSection==="proyectos")update();else if(activeSection==="soporte")renderSoporte();else if(activeSection==="dashboard")renderDashboard();});
 document.getElementById("clearBtn").addEventListener("click",()=>{resetFilters();if(activeSection==="proyectos")update();else if(activeSection==="soporte")renderSoporte();else renderDashboard();});
 
 
@@ -2216,7 +2766,7 @@ document.querySelectorAll(".filter-btn[data-filter]").forEach(btn=>{
     else if(activeSection==="dashboard")renderDashboard();
   });
 });
-document.getElementById("searchInput").addEventListener("input",e=>{_searchQ=e.target.value.trim();document.getElementById("clearBtn").classList.toggle("visible",hasFilters());if(activeSection==="proyectos")update();});
+document.getElementById("searchInput").addEventListener("input",e=>{_searchQ=syncNeutralizar(e.target.value.trim());document.getElementById("clearBtn").classList.toggle("visible",hasFilters());if(activeSection==="proyectos")update();});
 document.getElementById("clearBtn").addEventListener("click",()=>{resetFilters();update();});
 
 updateHeaderDate();
@@ -3552,8 +4102,8 @@ auth.onAuthStateChanged(async(user)=>{
   if(user){
     loginScreen.style.display="none";
     appContainer.style.display="block";
-    await initMaestroFirestore().catch(()=>{});
-    _load();
+    try { await initMaestroFirestore(); } catch(e){ return; } // bloqueado: no se trabaja con datos incompletos
+    SYNC.onRefresh = ()=>{ try{ update(); }catch(_){ } };
     migrarCodigosRetroactivos();
     updateHeaderDate();
     setInterval(updateHeaderDate,60000);
