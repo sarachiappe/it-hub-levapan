@@ -498,7 +498,7 @@ body{background:var(--berenjena);color:var(--navy);}
 #demanda-subtabs .view-btn{color:var(--gray)!important;background:transparent!important;border-bottom:2px solid transparent;border-radius:0!important;box-shadow:none!important;}
 #demanda-subtabs .view-btn.active{color:var(--navy)!important;font-weight:600;border-bottom-color:var(--rojo);}
 /* Encabezados de tabla */
-thead{background:var(--masa-lt)!important;}
+thead,thead tr,thead th{background:var(--masa-lt)!important;}
 thead th{color:var(--gray)!important;font-family:'DM Mono',monospace;font-weight:500!important;}
 .kpi-card.active{border-top-color:var(--rojo)!important;}
 .exec-section-title,.form-section-title,.review-section-title{font-family:'DM Mono',monospace;font-weight:500!important;}
@@ -6871,7 +6871,7 @@ function renderProductividad(){
       : conEF.map(d=>{
           const ef = loadEF()[d._id]||{};
           const area = AREA_DOT[d.area]||'#888';
-          const inv = ef.inversion ? `$${Number(ef.inversion).toLocaleString('es-CO')}` : '—';
+          const _invN = Number(String(ef.inversion||'').replace(/[^0-9.-]/g,'')); const inv = (ef.inversion && String(ef.inversion).replace(/[^0-9]/g,'') && isFinite(_invN)) ? `$${_invN.toLocaleString('es-CO')}` : '—';
           const roi = ef.roi ? ef.roi+'%' : '—';
           const fte = ef.fteLiberados ? ef.fteLiberados : '—';
           return `<div style="background:var(--white);border-radius:10px;border:1px solid var(--border);padding:16px 20px;display:flex;align-items:flex-start;gap:16px;">
@@ -6887,7 +6887,7 @@ function renderProductividad(){
                 <div><div style="font-size:10px;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;">ROI</div><div style="font-size:15px;font-weight:700;color:#2F8F5B;">${roi}</div></div>
                 <div><div style="font-size:10px;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;">FTE liberados</div><div style="font-size:15px;font-weight:700;color:#2F7CC4;">${fte}</div></div>
               </div>
-              ${ef.kpis?`<div style="margin-top:10px;font-size:12px;color:var(--gray);border-top:1px solid var(--border);padding-top:8px;">KPIs: ${ef.kpis}</div>`:''}
+              ${(Array.isArray(ef.kpis)?ef.kpis.length:ef.kpis)?`<div style="margin-top:10px;font-size:12px;color:var(--gray);border-top:1px solid var(--border);padding-top:8px;">KPIs: ${Array.isArray(ef.kpis)?ef.kpis.map(k=>k&&typeof k==='object'?(k.nombre||'KPI')+(k.objetivo?' (meta: '+k.objetivo+')':''):String(k)).join(' · '):ef.kpis}</div>`:''}
             </div>
           </div>`;
         }).join('')
