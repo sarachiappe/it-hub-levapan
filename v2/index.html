@@ -172,7 +172,7 @@ tbody td{padding:10px 13px;color:var(--navy);vertical-align:middle;}
 .mg-row{display:grid;grid-template-columns:220px minmax(0,1fr);border-top:1px solid #F4ECE3;min-height:30px;}
 .mg-row:first-child{border-top:none;}
 .mg-name{padding:6px 10px;font-size:12px;color:var(--navy);display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-right:1px solid var(--border);}
-.mg-name.sub{padding-left:24px;font-size:11px;color:#444;background:#FAF5EF;}
+.mg-name.sub{padding-left:24px;font-size:11px;color:#4E4640;background:#FAF5EF;}
 .mg-track{position:relative;}
 .mg-linea{position:absolute;top:0;bottom:0;width:1px;background:#F4ECE3;}
 .mg-bar{position:absolute;top:7px;height:16px;border-radius:5px;overflow:hidden;min-width:4px;}
@@ -342,7 +342,7 @@ tbody td{padding:10px 13px;color:var(--navy);vertical-align:middle;}
 .tipo-option:hover{background:var(--off);}
 .badge-Alto{background:#FFE8E4;color:#B3261E;}.badge-Medio{background:#FEEED8;color:#6C3A00;}.badge-Bajo{background:#F4ECE3;color:#4E4640;}
 .badge-Alta{background:#FFE8E4;color:#B3261E;}.badge-Media{background:#FEEED8;color:#6C3A00;}.badge-Baja{background:#E6F5E6;color:#0B5A2E;}
-.badge-Finalizado{background:#E6F5E6;color:#22703B;}.badge-En-proceso{background:#DFF3FF;color:#004B7E;}.badge-Detenido{background:#F4ECE3;color:#555;}
+.badge-Finalizado{background:#E6F5E6;color:#22703B;}.badge-En-proceso{background:#DFF3FF;color:#004B7E;}.badge-Detenido{background:#F4ECE3;color:#4E4640;}
 .badge-En-Levantamiento{background:#FEEED8;color:#6C3A00;}.badge-Por-Levantar{background:#F4ECE3;color:#4E4640;}
 .badge-En-caso-de-negocio{background:#F3ECFF;color:#5A1F5E;}.badge-Iniciativa-aprobada{background:#DFF3FF;color:#004B7E;}
 .badge-Pre-Kickoff{background:#FFE8F3;color:#742651;}
@@ -466,6 +466,7 @@ body{background:var(--berenjena);color:var(--navy);}
 .header-right>button:hover,.header-right>a:hover,.header-right>label:hover{background:rgba(255,255,255,.08)!important;}
 .modal-title,.processing-title,.success-title{font-family:var(--titulos);font-weight:700;}
 ::selection{background:rgba(238,49,36,.18);}
+.pmo-panel-tab.active{background:#fff!important;color:var(--berenjena)!important;font-weight:600!important;}
 
 /* Barra lateral clara */
 .sidebar{background:var(--masa-lt)!important;border-right:1px solid var(--border)!important;}
@@ -2208,10 +2209,10 @@ function _tipoIcono(tipo){
     proyecto_avance:     {icon:"▲",color:"#22703B"},
     proyecto_estado:     {icon:"◎",color:"#8A5900"},
     tarea_nueva:         {icon:"☑",color:"#0F7369"},
-    importacion:         {icon:"⬇",color:"#888"},
+    importacion:         {icon:"⬇",color:"#6D6059"},
     escalamiento:        {icon:"↗",color:"#4A2350"},
   };
-  return m[tipo]||{icon:"•",color:"#888"};
+  return m[tipo]||{icon:"•",color:"#6D6059"};
 }
 
 function _fmtFechaFeed(iso){
@@ -2648,7 +2649,7 @@ function renderTable(data){
   document.getElementById("viewTable").innerHTML=`<div class="table-wrap"><table>
     <thead><tr><th>Área</th><th>Iniciativa</th><th>Tipo</th><th>Impacto / Complejidad</th><th>Sistema</th><th>Macroproceso</th><th>Estado</th></tr></thead>
     <tbody>${data.map((d,idx)=>`<tr onclick="openDetail(${DATOS.indexOf(d)})" style="cursor:pointer;" class="${d._new?'new-row':''}">
-      <td><span class="td-area area-${d.area}" style="display:flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:${AREA_DOT[d.area]||'#888'};flex-shrink:0;"></span>${d.area}</span><div style="font-size:11px;color:var(--gray);margin-top:1px;">${d.sub}</div></td>
+      <td><span class="td-area area-${d.area}" style="display:flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:${AREA_DOT[d.area]||'#6D6059'};flex-shrink:0;"></span>${d.area}</span><div style="font-size:11px;color:var(--gray);margin-top:1px;">${d.sub}</div></td>
       <td><div class="td-req">${d.req}</div></td>
       <td onclick="event.stopPropagation()">${tipoInteractivo(d.cuad, DATOS.indexOf(d), 'tabla')}</td>
       <td style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">${badge(d.impacto,'badge-'+d.impacto)} ${badge(d.complejidad,'badge-'+d.complejidad)}</td>
@@ -3709,7 +3710,7 @@ function renderEjecutivo(){
           if(!top5.length) return '<div style="text-align:center;padding:16px;color:var(--gray);font-size:12px;">Completa evaluaciones financieras en la pestaña 📊 Eval. de cada iniciativa.</div>';
           return '<div style="font-size:12px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;">Top 5 · Mayor costo del problema</div>'
             + top5.map((x,i)=>`<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);">
-              <div style="width:20px;height:20px;border-radius:50%;background:${AREA_COL[x.d.area]||'#888'};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:white;flex-shrink:0;">${i+1}</div>
+              <div style="width:20px;height:20px;border-radius:50%;background:${AREA_COL[x.d.area]||'#6D6059'};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:white;flex-shrink:0;">${i+1}</div>
               <div style="flex:1;min-width:0;"><div style="font-size:12.5px;font-weight:600;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;" onclick="openDetail(${DATOS.indexOf(x.d)})">${x.d.req}</div>
               <div style="font-size:10px;color:var(--gray);">${x.d.area}</div></div>
               <div style="font-family:'DM Mono',monospace;font-size:13px;font-weight:800;color:#B3261E;flex-shrink:0;">${fmtNum(x.costo)}</div>
@@ -3963,11 +3964,11 @@ function renderTareasGlobal(){
     const tareas = g.tareas;
     const vencidas = tareas.filter(t=>t.fecha && t.fecha < hoy).length;
     const area = ini?.area || "Sin área";
-    const areaColor = AREA_COLOR[area]||"#888";
+    const areaColor = AREA_COLOR[area]||"#6D6059";
     const idx = ini ? DATOS.indexOf(ini) : -1;
     const cuadLabel = {E:"Estratégico",QW:"Quick win",H:"Habilitador",D:"Diferir"}[ini?.cuad]||"";
     const cuadBg = {"E":"#DFF3FF","QW":"#E6F5E6","H":"#F4ECE3","D":"#FEEED8"}[ini?.cuad]||"#F4ECE3";
-    const cuadColor = {"E":"#004B7E","QW":"#0B5A2E","H":"#4E4640","D":"#6C3A00"}[ini?.cuad]||"#444";
+    const cuadColor = {"E":"#004B7E","QW":"#0B5A2E","H":"#4E4640","D":"#6C3A00"}[ini?.cuad]||"#4E4640";
 
     return `<div style="background:var(--white);border-radius:10px;border:1px solid var(--border);overflow:hidden;margin-bottom:14px;">
       <!-- Card header -->
@@ -4593,7 +4594,7 @@ function renderProyectos(){
     // Stack them vertically — divide height equally
     const h = Math.floor(100/activas.length);
     const bars = activas.map((x,i)=>{
-      const col = ETAPA_COL[x.e.id]||'#888';
+      const col = ETAPA_COL[x.e.id]||'#6D6059';
       const top = i*h;
       const height = i===activas.length-1 ? 100-top : h;
       return `<div style="position:absolute;left:0;top:${top}%;height:${height}%;width:100%;background:${col}22;border-radius:${i===0?'4px 4px':i===activas.length-1?'0 0 4px 4px':'0'} 0 0;">
@@ -4615,7 +4616,7 @@ function renderProyectos(){
     : proyectosFiltrados.map(d=>{
         const pmo = getPMO(d._id);
         const prog = calcProgreso(pmo);
-        const ac = AREA_COL[d.area]||"#888";
+        const ac = AREA_COL[d.area]||"#6D6059";
 
         // Etapa actual
         const estadoPMO = calcEstadoPMO(d, pmo);
@@ -4817,7 +4818,7 @@ function renderPMODetail(d, pmo){
   pmo = pmo || getPMO(d._id);
   const prog = calcProgreso(pmo);
   const AREA_COL = {Financiera:"#AE5B1D",Supply:"#9A6B00",Mercadeo:"#258343",Comercial:"#697800",Plantas:"#007F79",Legal:"#007DA4",Países:"#4174BF",Administrativo:"#7764BA",Biolev:"#9E5598"};
-  const ac = AREA_COL[d.area]||"#888";
+  const ac = AREA_COL[d.area]||"#6D6059";
 
   return `
     <div class="pmo-panel-header">
@@ -5874,7 +5875,7 @@ function abrirNotasEtapa(idIni, idEtapa){
         <div>
           <div style="font-size:11px;color:rgba(255,255,255,.5);text-transform:uppercase;letter-spacing:.08em;margin-bottom:2px;">Comentarios de etapa</div>
           <div style="font-size:15px;font-weight:600;color:var(--white);display:flex;align-items:center;gap:8px;">
-            <span style="width:10px;height:10px;border-radius:2px;background:${etapa?.color||'#888'};display:inline-block;"></span>
+            <span style="width:10px;height:10px;border-radius:2px;background:${etapa?.color||'#6D6059'};display:inline-block;"></span>
             ${etapa?.nombre||idEtapa}
           </div>
         </div>
@@ -6491,7 +6492,7 @@ function renderMacroProcesos(){
             const subs = e.subs||[];
             const epct = subs.length ? Math.round(subs.reduce((a,se)=>a+(se.pct||0),0)/subs.length) : (e.pct||0);
             const eEstado = epct===0?"No iniciada":epct===100?"Completada":"En proceso";
-            const eCol = ESTADO_COLOR[eEstado]||"#888";
+            const eCol = ESTADO_COLOR[eEstado]||"#6D6059";
             const eOpen = e._open!==false;
             return `<div class="macro-etapa-row">
               <div class="macro-etapa-header">
@@ -6512,7 +6513,7 @@ function renderMacroProcesos(){
               </div>
               ${eOpen?`${subs.map((se,si)=>{
                 const seEstado = (se.pct||0)===0?"No iniciada":(se.pct||0)===100?"Completada":"En proceso";
-                const seCol = ESTADO_COLOR[seEstado]||"#888";
+                const seCol = ESTADO_COLOR[seEstado]||"#6D6059";
                 return `<div class="macro-sub-row">
                   <span style="width:3px;height:14px;border-radius:2px;background:${eCol};opacity:.5;flex-shrink:0;"></span>
                   <input class="macro-sub-edit-input" value="${se.nombre||''}" placeholder="Sub-etapa..." onblur="guardarNombreSubMacro('${nombre.replace(/'/g,"\\'")}',${ei},${si},this.value)" onkeydown="if(event.key==='Enter')this.blur()" onclick="event.stopPropagation()" style="font-size:12px;color:var(--navy);">
@@ -6540,7 +6541,7 @@ function renderMacroProcesos(){
             <div style="font-size:10px;font-weight:600;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">Iniciativas vinculadas</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
               ${inis.map(d=>`<span onclick="openDetail(${DATOS.indexOf(d)})" style="display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:3px 10px;border-radius:10px;background:var(--off);border:1px solid var(--border);color:var(--navy);cursor:pointer;" title="${d.estado}">
-                <span style="width:6px;height:6px;border-radius:50%;background:${{Financiera:'#22703B',Supply:'#7A2E80',Mercadeo:'#AB517F',Comercial:'#4A2350',Plantas:'#0F7369',Legal:'#8A5900',Países:'#8A5900',Administrativo:'#6D6059',Biolev:'#22703B'}[d.area]||'#888'};"></span>
+                <span style="width:6px;height:6px;border-radius:50%;background:${{Financiera:'#22703B',Supply:'#7A2E80',Mercadeo:'#AB517F',Comercial:'#4A2350',Plantas:'#0F7369',Legal:'#8A5900',Países:'#8A5900',Administrativo:'#6D6059',Biolev:'#22703B'}[d.area]||'#6D6059'};"></span>
                 ${d.req.length>40?d.req.slice(0,40)+'…':d.req}
                 <span style="font-size:10px;opacity:.6;">${d.estado}</span>
               </span>`).join('')}
@@ -6876,7 +6877,7 @@ function renderProductividad(){
         </div>`
       : conEF.map(d=>{
           const ef = loadEF()[d._id]||{};
-          const area = AREA_DOT[d.area]||'#888';
+          const area = AREA_DOT[d.area]||'#6D6059';
           const _invN = Number(String(ef.inversion||'').replace(/[^0-9.-]/g,'')); const inv = (ef.inversion && String(ef.inversion).replace(/[^0-9]/g,'') && isFinite(_invN)) ? `$${_invN.toLocaleString('es-CO')}` : '—';
           const roi = ef.roi ? ef.roi+'%' : '—';
           const fte = ef.fteLiberados ? ef.fteLiberados : '—';
@@ -6962,12 +6963,12 @@ function renderInfra(){
               <td style="padding:10px 12px;font-size:12px;color:var(--gray);">${p.proveedor||'—'}</td>
               <td style="padding:10px 12px;font-size:11px;color:var(--gray);">${p.tipo||'—'}</td>
               <td style="padding:6px 12px;min-width:130px;" onclick="event.stopPropagation()">
-                <select onchange="actualizarCampoInfra(${p._id},'estado',this.value);renderInfra()" style="font-size:11px;padding:3px 8px;border-radius:8px;border:none;background:${(INFRA_ESTADO_COL[p.estado]||'#888')}22;color:${INFRA_ESTADO_COL[p.estado]||'#888'};font-weight:500;cursor:pointer;outline:none;white-space:nowrap;min-width:110px;">
+                <select onchange="actualizarCampoInfra(${p._id},'estado',this.value);renderInfra()" style="font-size:11px;padding:3px 8px;border-radius:8px;border:none;background:${(INFRA_ESTADO_COL[p.estado]||'#6D6059')}22;color:${INFRA_ESTADO_COL[p.estado]||'#6D6059'};font-weight:500;cursor:pointer;outline:none;white-space:nowrap;min-width:110px;">
                   ${["En curso","En control","Priorizado","Finalizado","Detenido","Pendiente"].map(e=>`<option value="${e}"${p.estado===e?' selected':''}>${e}</option>`).join('')}
                 </select>
               </td>
               <td style="padding:10px 12px;">
-                <span style="font-size:11px;padding:2px 8px;border-radius:8px;background:${(INFRA_PRIO_COL[p.prioridad]||'#888')}22;color:${INFRA_PRIO_COL[p.prioridad]||'#888'};font-weight:500;">${p.prioridad||'—'}</span>
+                <span style="font-size:11px;padding:2px 8px;border-radius:8px;background:${(INFRA_PRIO_COL[p.prioridad]||'#6D6059')}22;color:${INFRA_PRIO_COL[p.prioridad]||'#6D6059'};font-weight:500;">${p.prioridad||'—'}</span>
               </td>
               <td style="padding:10px 12px;font-size:12px;color:var(--gray);">${p.inicio?fmtFecha(p.inicio):'—'}</td>
               <td style="padding:10px 12px;font-size:12px;color:var(--gray);">${p.fin?fmtFecha(p.fin):'—'}</td>

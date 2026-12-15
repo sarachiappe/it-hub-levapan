@@ -487,6 +487,7 @@ body{background:var(--berenjena);color:var(--navy);}
 .header-right>button:hover,.header-right>a:hover,.header-right>label:hover{background:rgba(255,255,255,.08)!important;}
 .modal-title,.processing-title,.success-title{font-family:var(--titulos);font-weight:700;}
 ::selection{background:rgba(238,49,36,.18);}
+.pmo-panel-tab.active{background:#fff!important;color:var(--berenjena)!important;font-weight:600!important;}
 
 /* Barra lateral clara */
 .sidebar{background:var(--masa-lt)!important;border-right:1px solid var(--border)!important;}
@@ -1226,11 +1227,11 @@ const TIPO_STYLE = {
 const PRIORIDAD_STYLE = {
   "Alta":  {bg:"#FFE8E4",c:"#B3261E",dot:"#B3261E"},
   "Media": {bg:"#FEEED8",c:"#6C3A00",dot:"#AE5B1D"},
-  "Baja":  {bg:"#F4ECE3",c:"#4E4640",dot:"#888"},
+  "Baja":  {bg:"#F4ECE3",c:"#4E4640",dot:"#6D6059"},
 };
 
 const ESTADO_SOP_STYLE = {
-  "Sin iniciar": {bg:"#F4ECE3",c:"#666",   dot:"#aaa"},
+  "Sin iniciar": {bg:"#F4ECE3",c:"#5E534D",   dot:"#A0968F"},
   "Abierto":     {bg:"#FEEED8",c:"#6C3A00",dot:"#AE5B1D"},
   "En proceso":  {bg:"#F6ECF4",c:"#7A2E80",dot:"#1D6AA3"},
   "Detenido":    {bg:"#FFE8E4",c:"#B3261E",dot:"#B3261E"},
@@ -2001,7 +2002,7 @@ function renderDashboard(){
 
   // ── Sección 4: Soporte ──────────────────────────────────────
   const sopEstados = ["Sin iniciar","Abierto","En proceso","Cerrado"];
-  const sopColors  = {"Sin iniciar":"#888","Abierto":"#AE5B1D","En proceso":"#7A2E80","Cerrado":"#22703B"};
+  const sopColors  = {"Sin iniciar":"#6D6059","Abierto":"#AE5B1D","En proceso":"#7A2E80","Cerrado":"#22703B"};
   const sopBgs     = {"Sin iniciar":"#F4ECE3","Abierto":"#FEEED8","En proceso":"#F6ECF4","Cerrado":"#E6F5E6"};
 
   const sopKpis = sopEstados.map(est=>{
@@ -2018,7 +2019,7 @@ function renderDashboard(){
     const est  = sopIng.reduce((a,s)=>a+(s.horas_est||0),0);
     const real = sopIng.reduce((a,s)=>a+(s.horas_real||0),0);
     const abiertos = sopIng.filter(s=>s.estado_sop!=="Cerrado").length;
-    const color = ING_COLORS_D[ing]||"#888";
+    const color = ING_COLORS_D[ing]||"#6D6059";
     return `<tr>
       <td><span class="ing-chip ing-chip-${ing}">${ing}</span></td>
       <td style="text-align:center;font-family:'DM Mono',monospace;">${sopIng.length}</td>
@@ -2352,7 +2353,7 @@ function renderProyectos(lista,all){
     el.innerHTML=`<div style="padding:60px;text-align:center;color:var(--gray);"><div style="font-size:40px;margin-bottom:12px">&#22703B;</div><div style="font-size:16px;font-weight:600;color:var(--navy);margin-bottom:6px">No hay datos cargados</div><div style="font-size:13px">Importa los archivos JSON de los ingenieros usando las tarjetas de arriba.</div></div>`;
     return;
   }
-  const ACOL={Financiera:"#AE5B1D",Supply:"#9A6B00",Mercadeo:"#258343",Comercial:"#697800",Plantas:"#007F79",Legal:"#007DA4","Planeaci\u00f3n Financiera y Pricing":"#0F7369","Planeaci\u00f3n":"#0F7369","Log\u00edstica":"#1D6AA3","Logistica":"#1D6AA3",Contabilidad:"#8A5900",Trade:"#6E56AE",Cartera:"#AB517F",TI:"#4A2350",Otra:"#888"};
+  const ACOL={Financiera:"#AE5B1D",Supply:"#9A6B00",Mercadeo:"#258343",Comercial:"#697800",Plantas:"#007F79",Legal:"#007DA4","Planeaci\u00f3n Financiera y Pricing":"#0F7369","Planeaci\u00f3n":"#0F7369","Log\u00edstica":"#1D6AA3","Logistica":"#1D6AA3",Contabilidad:"#8A5900",Trade:"#6E56AE",Cartera:"#AB517F",TI:"#4A2350",Otra:"#6D6059"};
   const estS={"En Levantamiento":{bg:"#F6ECF4",c:"#7A2E80"},"En proceso":{bg:"#E6F5E6",c:"#0F7369"},"Finalizado":{bg:"#E6F5E6",c:"#22703B"},"Detenido":{bg:"#FFE8E4",c:"#B3261E"}};
   const hoy=new Date();
   const kpiD=[
@@ -2367,7 +2368,7 @@ function renderProyectos(lista,all){
   const filas=lista.map(d=>{
     const allPMO=loadPMO();const pmoRaw=allPMO[String(d._id)];
     const pmo=(d.ing&&d.ing[0]&&pmoRaw?._byIng?.[d.ing[0]])?pmoRaw._byIng[d.ing[0]]:(pmoRaw||{etapas:{},hitos:{},equipo:[]});
-    const prog=calcProgreso(pmo);const es=estS[d.estado]||{bg:"#F4ECE3",c:"#444"};const ac=ACOL[d.area]||"#888";
+    const prog=calcProgreso(pmo);const es=estS[d.estado]||{bg:"#F4ECE3",c:"#4E4640"};const ac=ACOL[d.area]||"#6D6059";
     let hEst=0,hReal=0;
     ETAPAS_BASE.forEach(e=>{(pmo.etapas?.[e.id]?.subetapas||[]).forEach(t=>{hEst+=t.horas_est||0;hReal+=t.horas_real||0;});});
     const mf=[],xf=[];
@@ -2608,11 +2609,11 @@ document.addEventListener('click',()=>{
 });
 
 function renderTipoBadge(id, tipoActual){
-  const st = TIPO_STYLE[tipoActual]||{bg:"#F4ECE3",c:"#444",dot:"#888"};
+  const st = TIPO_STYLE[tipoActual]||{bg:"#F4ECE3",c:"#4E4640",dot:"#6D6059"};
   const dropId = "tdrop-"+id;
   const opts = TIPOS_PROYECTO.map(t=>{
-    const ts = TIPO_STYLE[t]||{dot:"#888"};
-    return `<div class="eng-badge-opt" onclick="event.stopPropagation();chgTipo(${id},'${t}');document.getElementById('${dropId}').classList.remove('open');document.getElementById('tlbl-${id}').textContent='${t}';document.getElementById('tlbl-${id}').style.background='${(TIPO_STYLE[t]||{bg:'#eee'}).bg}';document.getElementById('tlbl-${id}').style.color='${(TIPO_STYLE[t]||{c:'#333'}).c}';">
+    const ts = TIPO_STYLE[t]||{dot:"#6D6059"};
+    return `<div class="eng-badge-opt" onclick="event.stopPropagation();chgTipo(${id},'${t}');document.getElementById('${dropId}').classList.remove('open');document.getElementById('tlbl-${id}').textContent='${t}';document.getElementById('tlbl-${id}').style.background='${(TIPO_STYLE[t]||{bg:'#F4ECE3'}).bg}';document.getElementById('tlbl-${id}').style.color='${(TIPO_STYLE[t]||{c:'#2D2421'}).c}';">
       <span style="width:7px;height:7px;border-radius:50%;background:${ts.dot};flex-shrink:0;"></span>
       ${t}${tipoActual===t?'<span style="margin-left:auto;color:var(--teal);font-size:11px;">✓</span>':''}
     </div>`;
@@ -2624,11 +2625,11 @@ function renderTipoBadge(id, tipoActual){
 }
 
 function renderEstadoBadge(id, estadoActual){
-  const st = ESTADO_STYLE[estadoActual]||{bg:"#F4ECE3",c:"#444",dot:"#888"};
+  const st = ESTADO_STYLE[estadoActual]||{bg:"#F4ECE3",c:"#4E4640",dot:"#6D6059"};
   const dropId = "edrop-"+id;
   const opts = ESTADOS_PROYECTO.map(e=>{
-    const es = ESTADO_STYLE[e]||{dot:"#888"};
-    return `<div class="eng-badge-opt" onclick="event.stopPropagation();chgEstado(${id},'${e}');document.getElementById('${dropId}').classList.remove('open');document.getElementById('elbl-${id}').textContent='${e}';document.getElementById('elbl-${id}').style.background='${(ESTADO_STYLE[e]||{bg:'#eee'}).bg}';document.getElementById('elbl-${id}').style.color='${(ESTADO_STYLE[e]||{c:'#333'}).c}';">
+    const es = ESTADO_STYLE[e]||{dot:"#6D6059"};
+    return `<div class="eng-badge-opt" onclick="event.stopPropagation();chgEstado(${id},'${e}');document.getElementById('${dropId}').classList.remove('open');document.getElementById('elbl-${id}').textContent='${e}';document.getElementById('elbl-${id}').style.background='${(ESTADO_STYLE[e]||{bg:'#F4ECE3'}).bg}';document.getElementById('elbl-${id}').style.color='${(ESTADO_STYLE[e]||{c:'#2D2421'}).c}';">
       <span style="width:7px;height:7px;border-radius:50%;background:${es.dot};flex-shrink:0;"></span>
       ${e}${estadoActual===e?'<span style="margin-left:auto;color:var(--teal);font-size:11px;">✓</span>':''}
     </div>`;
@@ -2657,10 +2658,10 @@ function _toggleDep(checked){
 // ── Soporte: badge dropdowns Prioridad y Estado ───────────────
 
 function renderPrioridadBadge(origIdx, prioridad){
-  const st = PRIORIDAD_STYLE[prioridad]||{bg:"#F4ECE3",c:"#444",dot:"#888"};
+  const st = PRIORIDAD_STYLE[prioridad]||{bg:"#F4ECE3",c:"#4E4640",dot:"#6D6059"};
   const dropId = "pdrop-"+origIdx;
   const opts = PRIORIDADES_SOP.map(p=>{
-    const ps = PRIORIDAD_STYLE[p]||{dot:"#888"};
+    const ps = PRIORIDAD_STYLE[p]||{dot:"#6D6059"};
     return `<div class="eng-badge-opt" onclick="event.stopPropagation();chgPrioridad(${origIdx},'${p}')">
       <span style="width:7px;height:7px;border-radius:50%;background:${ps.dot};flex-shrink:0;"></span>
       ${p}${prioridad===p?'<span style="margin-left:auto;color:var(--teal);font-size:11px;">✓</span>':''}
@@ -2673,10 +2674,10 @@ function renderPrioridadBadge(origIdx, prioridad){
 }
 
 function renderEstadoSopBadge(origIdx, estado){
-  const st = ESTADO_SOP_STYLE[estado]||{bg:"#F4ECE3",c:"#444",dot:"#888"};
+  const st = ESTADO_SOP_STYLE[estado]||{bg:"#F4ECE3",c:"#4E4640",dot:"#6D6059"};
   const dropId = "esdrop-"+origIdx;
   const opts = ESTADOS_SOP.map(e=>{
-    const es = ESTADO_SOP_STYLE[e]||{dot:"#888"};
+    const es = ESTADO_SOP_STYLE[e]||{dot:"#6D6059"};
     return `<div class="eng-badge-opt" onclick="event.stopPropagation();chgEstadoSop(${origIdx},'${e}')">
       <span style="width:7px;height:7px;border-radius:50%;background:${es.dot};flex-shrink:0;"></span>
       ${e}${estado===e?'<span style="margin-left:auto;color:var(--teal);font-size:11px;">✓</span>':''}
@@ -2717,7 +2718,7 @@ function _marcarDepResuelta(checked){
   const fecha = new Date().toLocaleString("es-CO",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
   const item = document.createElement("div");
   item.style.cssText = "background:#E6F5E6;border:1px solid #BFE6C4;border-radius:6px;padding:8px 10px;margin-bottom:6px;";
-  item.innerHTML = `<div style="font-size:10px;font-family:'DM Mono',monospace;color:#22703B;margin-bottom:3px;">${fecha} <span style="font-size:10px;color:#aaa;font-style:italic;">(pendiente guardar)</span></div><div style="font-size:12px;color:var(--navy);line-height:1.5;">${desc}</div>`;
+  item.innerHTML = `<div style="font-size:10px;font-family:'DM Mono',monospace;color:#22703B;margin-bottom:3px;">${fecha} <span style="font-size:10px;color:#A0968F;font-style:italic;">(pendiente guardar)</span></div><div style="font-size:12px;color:var(--navy);line-height:1.5;">${desc}</div>`;
   lista.insertBefore(item, lista.firstChild);
   // Mostrar el contenedor del historial
   const hist = document.getElementById("dep-hist-wrap");
@@ -2836,7 +2837,7 @@ function renderPMODetail(d, pmo){
   pmo = pmo || getPMO(d._id);
   const prog = calcProgreso(pmo);
   const AREA_COL = {Financiera:"#AE5B1D",Supply:"#9A6B00",Mercadeo:"#258343",Comercial:"#697800",Plantas:"#007F79",Legal:"#007DA4"};
-  const ac = AREA_COL[d.area]||"#888";
+  const ac = AREA_COL[d.area]||"#6D6059";
 
   return `
     <div class="pmo-panel-header">
@@ -3535,7 +3536,7 @@ function abrirNotasEtapa(idIni, idEtapa){
         <div>
           <div style="font-size:11px;color:rgba(255,255,255,.5);text-transform:uppercase;letter-spacing:.08em;margin-bottom:2px;">Comentarios de etapa</div>
           <div style="font-size:15px;font-weight:600;color:var(--white);display:flex;align-items:center;gap:8px;">
-            <span style="width:10px;height:10px;border-radius:2px;background:${etapa?.color||'#888'};display:inline-block;"></span>
+            <span style="width:10px;height:10px;border-radius:2px;background:${etapa?.color||'#6D6059'};display:inline-block;"></span>
             ${etapa?.nombre||idEtapa}
           </div>
         </div>
@@ -4122,7 +4123,7 @@ function renderSoporte(){
     if(bTs) return 1;
     return a._origIdx-b._origIdx;
   });
-  const kpis=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${[["Sin iniciar",SOPORTES.filter(s=>s.estado_sop==="Sin iniciar").length,"#666"],["Abiertos",SOPORTES.filter(s=>s.estado_sop==="Abierto").length,"#8A5900"],["En proceso",SOPORTES.filter(s=>s.estado_sop==="En proceso").length,"#7A2E80"],["Detenidos",SOPORTES.filter(s=>s.estado_sop==="Detenido").length,"#B3261E"],["Cerrados",SOPORTES.filter(s=>s.estado_sop==="Cerrado").length,"#22703B"],["Est.h",SOPORTES.reduce((a,s)=>a+(s.horas_est||0),0).toFixed(1)+"h","var(--navy)"],["Real h",SOPORTES.reduce((a,s)=>a+(s.horas_real||0),0).toFixed(1)+"h","var(--teal)"]].map(([l,v,c])=>`<div style="background:white;border:1px solid var(--border);border-radius:8px;padding:10px 14px"><div style="font-family:'DM Mono',monospace;font-size:20px;font-weight:500;color:${c}">${v}</div><div style="font-size:10px;color:var(--gray);text-transform:uppercase;letter-spacing:.05em">${l}</div></div>`).join("")}</div>`;
+  const kpis=`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${[["Sin iniciar",SOPORTES.filter(s=>s.estado_sop==="Sin iniciar").length,"#5E534D"],["Abiertos",SOPORTES.filter(s=>s.estado_sop==="Abierto").length,"#8A5900"],["En proceso",SOPORTES.filter(s=>s.estado_sop==="En proceso").length,"#7A2E80"],["Detenidos",SOPORTES.filter(s=>s.estado_sop==="Detenido").length,"#B3261E"],["Cerrados",SOPORTES.filter(s=>s.estado_sop==="Cerrado").length,"#22703B"],["Est.h",SOPORTES.reduce((a,s)=>a+(s.horas_est||0),0).toFixed(1)+"h","var(--navy)"],["Real h",SOPORTES.reduce((a,s)=>a+(s.horas_real||0),0).toFixed(1)+"h","var(--teal)"]].map(([l,v,c])=>`<div style="background:white;border:1px solid var(--border);border-radius:8px;padding:10px 14px"><div style="font-family:'DM Mono',monospace;font-size:20px;font-weight:500;color:${c}">${v}</div><div style="font-size:10px;color:var(--gray);text-transform:uppercase;letter-spacing:.05em">${l}</div></div>`).join("")}</div>`;
   const filas=sops.map((s)=>{const i=s._origIdx;return`<tr onclick="modalSop(${i})"><td style="padding:10px 8px;font-family:'DM Mono',monospace;font-size:11px;color:var(--gray);white-space:nowrap;">${s.fecha_soporte||s.fecha_apertura||'\u2014'}</td><td style="padding:10px 12px"><span class="editable-name" onclick="editNombreSop(${i},event)" style="font-size:13px;font-weight:500;">${s.tarea||s.proyecto}</span><div style="font-size:11px;color:var(--gray);margin-top:2px">${s.desc?s.desc:s.proyecto}</div></td><td style="padding:8px 10px"><span class="ing-chip ing-chip-${s.ing||''}">${s.ing||'&#x2014;'}</span></td><td style="padding:10px 12px" onclick="event.stopPropagation()">${renderPrioridadBadge(i,s.prioridad)}</td><td style="padding:10px 12px" onclick="event.stopPropagation()">${renderEstadoSopBadge(i,s.estado_sop)}</td><td style="padding:10px 12px;font-family:'DM Mono',monospace;font-size:11px;color:var(--gray)">${(s.horas_est||0).toFixed(1)}h</td><td style="padding:10px 12px;font-family:'DM Mono',monospace;font-size:11px;color:var(--gray)">${(s.horas_real||0).toFixed(1)}h</td></tr>`;}).join("");
   document.getElementById("viewProyectos").innerHTML=kpis+`<div style="background:white;border-radius:8px;border:1px solid var(--border);overflow:hidden"><table class="sop-table"><thead><tr><th style="min-width:100px">Fecha soporte</th><th style="min-width:200px">Tarea / Sistema</th><th>Ingeniero</th><th>Prioridad</th><th>Estado</th><th>Estimado</th><th>Real</th></tr></thead><tbody>${filas||'<tr><td colspan="7" style="padding:40px;text-align:center;color:var(--gray)">Sin ítems de soporte</td></tr>'}</tbody></table></div>`;
 }
