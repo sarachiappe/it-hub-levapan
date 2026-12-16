@@ -9,10 +9,10 @@
 <style>
 :root {
   --navy:#2D2421;--navy-mid:#4A2350;--teal:#7A2E80;--teal-lt:#F6ECF4;
-  --white:#FFFFFF;--off:#F5F5F5;--gray:#6D6059;--gray-lt:#F4ECE3;--border:#EDE3D8;
+  --white:#FFFFFF;--off:#F5F5F5;--gray:#6D6059;--gray-lt:#F4F1F5;--border:#E6E1E8;
   --green:#2F8F5B;--blue:#1F9488;--amber:#B07A1E;--slate:#A0968F;
   --teal-dk:#5A1F5E;--blue-dk:#00796E;--gray-dk:#4E4640;--amber-dk:#6C3A00;--red:#B3261E;
-  --berenjena:#311337;--berenjena-2:#4A2350;--rojo:#EE3124;--accion:#C1291F;--masa-lt:#F4ECE3;
+  --berenjena:#311337;--berenjena-2:#4A2350;--rojo:#EE3124;--accion:#C1291F;--masa-lt:#F4F1F5;
   --mango:#FFB330;--menta:#59D7B9;--coral:#FA7F8C;--cielo:#5FB8F2;--lavanda:#B191EA;
   --titulos:'Raleway','DM Sans',sans-serif;
 }
@@ -169,12 +169,12 @@ tbody td{padding:10px 13px;color:var(--navy);vertical-align:middle;}
 .macro-nota-btn:hover{border-color:var(--teal);color:var(--teal);}
 .macro-nota-btn.tiene{color:var(--teal);border-color:#E6D3E3;background:#F6ECF4;}
 .mg{margin-top:8px;border:1px solid var(--border);border-radius:8px;overflow:hidden;font-family:'DM Sans',sans-serif;}
-.mg-row{display:grid;grid-template-columns:220px minmax(0,1fr);border-top:1px solid #F4ECE3;min-height:30px;}
+.mg-row{display:grid;grid-template-columns:220px minmax(0,1fr);border-top:1px solid #F4F1F5;min-height:30px;}
 .mg-row:first-child{border-top:none;}
 .mg-name{padding:6px 10px;font-size:12px;color:var(--navy);display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-right:1px solid var(--border);}
 .mg-name.sub{padding-left:24px;font-size:11px;color:#4E4640;background:#FAFBFF;}
 .mg-track{position:relative;}
-.mg-linea{position:absolute;top:0;bottom:0;width:1px;background:#F4ECE3;}
+.mg-linea{position:absolute;top:0;bottom:0;width:1px;background:#F4F1F5;}
 .mg-bar{position:absolute;top:7px;height:16px;border-radius:5px;overflow:hidden;min-width:4px;}
 .mg-bar.sub{top:9px;height:12px;opacity:.85;}
 .mg-bar i{position:absolute;left:0;top:0;bottom:0;background:rgba(0,0,0,.18);}
@@ -190,7 +190,7 @@ tbody td{padding:10px 13px;color:var(--navy);vertical-align:middle;}
 .mn-box{background:#fff;border-radius:12px;width:min(560px,92vw);max-height:84vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.25);font-family:'DM Sans',sans-serif;}
 .mn-hd{padding:16px 18px 10px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:10px;align-items:flex-start;}
 .mn-list{padding:6px 18px;overflow-y:auto;flex:1;}
-.mn-item{padding:10px 0;border-bottom:1px solid #F4ECE3;}
+.mn-item{padding:10px 0;border-bottom:1px solid #F4F1F5;}
 .mn-item:last-child{border-bottom:none;}
 .mn-meta{font-size:11px;color:var(--gray);display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;}
 .mn-txt{font-size:13px;color:var(--navy);white-space:pre-wrap;word-break:break-word;line-height:1.5;}
@@ -325,7 +325,7 @@ tbody td{padding:10px 13px;color:var(--navy);vertical-align:middle;}
 .ef-kpi-delete{position:absolute;top:8px;right:8px;background:none;border:none;cursor:pointer;color:var(--gray);font-size:12px;opacity:0;transition:opacity .15s;}
 .ef-kpi-row:hover .ef-kpi-delete{opacity:1;}
 .ef-badge-completo{background:#E6F5E6;color:#0B5A2E;}
-.ef-badge-pendiente{background:#F4ECE3;color:#4E4640;}
+.ef-badge-pendiente{background:#F4F1F5;color:#4E4640;}
 
 /* BADGES */
 .badge{display:inline-flex;align-items:center;font-size:11px;padding:2px 7px;border-radius:4px;font-weight:500;white-space:nowrap;}
@@ -340,10 +340,10 @@ tbody td{padding:10px 13px;color:var(--navy);vertical-align:middle;}
 .tipo-dropdown.open{display:block;}
 .tipo-option{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:12px;color:var(--navy);transition:background .1s;}
 .tipo-option:hover{background:var(--off);}
-.badge-Alto{background:#FFE8E4;color:#B3261E;}.badge-Medio{background:#FEEED8;color:#6C3A00;}.badge-Bajo{background:#F4ECE3;color:#4E4640;}
+.badge-Alto{background:#FFE8E4;color:#B3261E;}.badge-Medio{background:#FEEED8;color:#6C3A00;}.badge-Bajo{background:#F4F1F5;color:#4E4640;}
 .badge-Alta{background:#FFE8E4;color:#B3261E;}.badge-Media{background:#FEEED8;color:#6C3A00;}.badge-Baja{background:#E6F5E6;color:#0B5A2E;}
 .badge-Finalizado{background:#E6F5E6;color:#22703B;}.badge-En-proceso{background:#DFF3FF;color:#004B7E;}.badge-Detenido{background:#F5F5F5;color:#4E4640;}
-.badge-En-Levantamiento{background:#FEEED8;color:#6C3A00;}.badge-Por-Levantar{background:#F4ECE3;color:#4E4640;}
+.badge-En-Levantamiento{background:#FEEED8;color:#6C3A00;}.badge-Por-Levantar{background:#F4F1F5;color:#4E4640;}
 .badge-En-caso-de-negocio{background:#F3ECFF;color:#5A1F5E;}.badge-Iniciativa-aprobada{background:#DFF3FF;color:#004B7E;}
 .badge-Pre-Kickoff{background:#FFE8F3;color:#742651;}
 
@@ -891,7 +891,7 @@ thead th{color:var(--gray)!important;font-family:'DM Mono',monospace;font-weight
           <div style="background:var(--white);border-radius:8px;border:1px solid var(--border);overflow:hidden;">
             <div style="background:#F4F7FB;padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
               <span style="font-size:11px;font-weight:600;color:var(--navy);text-transform:uppercase;letter-spacing:.05em;">1 · Cuantificación del problema</span>
-              <span id="d-ef-s1-badge" style="font-size:10px;padding:1px 7px;border-radius:8px;background:#F4ECE3;color:#4E4640;">Pendiente</span>
+              <span id="d-ef-s1-badge" style="font-size:10px;padding:1px 7px;border-radius:8px;background:#F4F1F5;color:#4E4640;">Pendiente</span>
             </div>
             <div style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
               <div>
@@ -922,7 +922,7 @@ thead th{color:var(--gray)!important;font-family:'DM Mono',monospace;font-weight
           <div style="background:var(--white);border-radius:8px;border:1px solid var(--border);overflow:hidden;">
             <div style="background:#F4F7FB;padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
               <span style="font-size:11px;font-weight:600;color:var(--navy);text-transform:uppercase;letter-spacing:.05em;">2 · Impacto en productividad</span>
-              <span id="d-ef-s2-badge" style="font-size:10px;padding:1px 7px;border-radius:8px;background:#F4ECE3;color:#4E4640;">Pendiente</span>
+              <span id="d-ef-s2-badge" style="font-size:10px;padding:1px 7px;border-radius:8px;background:#F4F1F5;color:#4E4640;">Pendiente</span>
             </div>
             <div style="padding:12px 14px;display:flex;flex-direction:column;gap:14px;">
 
@@ -1018,7 +1018,7 @@ thead th{color:var(--gray)!important;font-family:'DM Mono',monospace;font-weight
           <div style="background:var(--white);border-radius:8px;border:1px solid var(--border);overflow:hidden;">
             <div style="background:#F4F7FB;padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
               <span style="font-size:11px;font-weight:600;color:var(--navy);text-transform:uppercase;letter-spacing:.05em;">3 · Caso de inversión</span>
-              <span id="d-ef-s3-badge" style="font-size:10px;padding:1px 7px;border-radius:8px;background:#F4ECE3;color:#4E4640;">Pendiente</span>
+              <span id="d-ef-s3-badge" style="font-size:10px;padding:1px 7px;border-radius:8px;background:#F4F1F5;color:#4E4640;">Pendiente</span>
             </div>
             <div style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
@@ -1050,7 +1050,7 @@ thead th{color:var(--gray)!important;font-family:'DM Mono',monospace;font-weight
           <div style="background:var(--white);border-radius:8px;border:1px solid var(--border);overflow:hidden;">
             <div style="background:#F4F7FB;padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
               <span style="font-size:11px;font-weight:600;color:var(--navy);text-transform:uppercase;letter-spacing:.05em;">4 · KPIs de impacto post-entrega</span>
-              <span id="d-ef-s4-badge" style="font-size:10px;padding:1px 7px;border-radius:8px;background:#F4ECE3;color:#4E4640;">Pendiente</span>
+              <span id="d-ef-s4-badge" style="font-size:10px;padding:1px 7px;border-radius:8px;background:#F4F1F5;color:#4E4640;">Pendiente</span>
             </div>
             <div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
               <div style="font-size:11px;color:var(--gray);font-style:italic;">Define mínimo 1 KPI concreto y medible que se validará después de la entrega.</div>
@@ -1235,7 +1235,7 @@ thead th{color:var(--gray)!important;font-family:'DM Mono',monospace;font-weight
       <!-- Opción 3: Ver en pantalla -->
       <div style="border:1px solid var(--border);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:10px;">
         <div style="display:flex;align-items:center;gap:10px;">
-          <div style="width:36px;height:36px;background:#F4ECE3;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <div style="width:36px;height:36px;background:#F4F1F5;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4E4640" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="9 11 12 14 22 4"/></svg>
           </div>
           <div>
@@ -2540,13 +2540,13 @@ function procesosInteractivo(valor, idx){
   const siActivo = valor===true||valor==='true';
   const opciones=[
     {val:true,  label:'Sí', bg:'#E6F5E6', color:'#0B5A2E'},
-    {val:false, label:'No', bg:'#F4ECE3', color:'#4E4640'},
+    {val:false, label:'No', bg:'#F4F1F5', color:'#4E4640'},
   ].map(o=>`
     <div class="tipo-option" onclick="cambiarProcesos(event,${idx},${o.val})">
       <span style="width:7px;height:7px;border-radius:50%;background:${o.color};flex-shrink:0;display:inline-block;"></span>
       ${o.label}${(o.val===siActivo)?' <span style="margin-left:auto;color:var(--teal);font-size:11px;">✓</span>':''}
     </div>`).join('');
-  const bg    = siActivo ? '#E6F5E6' : '#F4ECE3';
+  const bg    = siActivo ? '#E6F5E6' : '#F4F1F5';
   const color = siActivo ? '#0B5A2E' : '#4E4640';
   const label = siActivo ? 'Sí' : 'No';
   return `<span class="tipo-btn">
@@ -3968,7 +3968,7 @@ function renderTareasGlobal(){
     const areaColor = AREA_COLOR[area]||"#6D6059";
     const idx = ini ? DATOS.indexOf(ini) : -1;
     const cuadLabel = {E:"Estratégico",QW:"Quick win",H:"Habilitador",D:"Diferir"}[ini?.cuad]||"";
-    const cuadBg = {"E":"#DFF3FF","QW":"#E6F5E6","H":"#F4ECE3","D":"#FEEED8"}[ini?.cuad]||"#F4ECE3";
+    const cuadBg = {"E":"#DFF3FF","QW":"#E6F5E6","H":"#F4F1F5","D":"#FEEED8"}[ini?.cuad]||"#F4F1F5";
     const cuadColor = {"E":"#004B7E","QW":"#0B5A2E","H":"#4E4640","D":"#6C3A00"}[ini?.cuad]||"#4E4640";
 
     return `<div style="background:var(--white);border-radius:10px;border:1px solid var(--border);overflow:hidden;margin-bottom:14px;">
@@ -4234,7 +4234,7 @@ function actualizarProgreso(idx){
   function setBadge(id, ok){
     const el = document.getElementById(id); if(!el) return;
     el.textContent = ok ? "Completo" : "Pendiente";
-    el.style.cssText = `font-size:10px;padding:1px 7px;border-radius:8px;${ok?'background:#E6F5E6;color:#0B5A2E;':'background:#F4ECE3;color:#4E4640;'}`;
+    el.style.cssText = `font-size:10px;padding:1px 7px;border-radius:8px;${ok?'background:#E6F5E6;color:#0B5A2E;':'background:#F4F1F5;color:#4E4640;'}`;
   }
   setBadge("d-ef-s1-badge", s1ok);
   setBadge("d-ef-s2-badge", s2ok);
@@ -4999,7 +4999,7 @@ function renderGanttEtapaRow(d, pmo, e, hoyPct, pctPos, rangeStart, rangeEnd){
         </td>
         <td style="padding:5px 8px;text-align:center;width:44px;font-family:'DM Mono',monospace;font-size:12px;font-weight:600;color:var(--navy);">${se.pct||0}%</td>
         <td class="gantt-cell" style="position:relative;">
-          <div style="position:relative;height:24px;background:#F4ECE3;border-radius:4px;overflow:hidden;">
+          <div style="position:relative;height:24px;background:#F4F1F5;border-radius:4px;overflow:hidden;">
             ${hoyPct!==null?`<div class="gantt-today-line" style="left:${hoyPct}%;"></div>`:''}
             ${seW>0?`<div style="position:absolute;top:3px;height:18px;left:${seStartP}%;width:${seW}%;background:${e.color};opacity:.7;border-radius:3px;cursor:pointer;" onclick="editarSubEtapa('${d._id}','${e.id}',${i})">
               <div style="position:absolute;top:0;left:0;width:${se.pct||0}%;height:100%;background:rgba(0,0,0,.15);border-radius:3px 0 0 3px;"></div>
@@ -5084,7 +5084,7 @@ function renderGanttHitoRow(d, pmo, h, hoyPct, pctPos){
         </td>
         <td style="padding:5px 8px;text-align:center;width:44px;font-family:'DM Mono',monospace;font-size:12px;font-weight:600;color:var(--navy);">${se.pct||0}%</td>
         <td class="gantt-cell" style="position:relative;">
-          <div style="position:relative;height:24px;background:#F4ECE3;border-radius:4px;overflow:hidden;">
+          <div style="position:relative;height:24px;background:#F4F1F5;border-radius:4px;overflow:hidden;">
             ${hoyPct!==null?`<div class="gantt-today-line" style="left:${hoyPct}%;"></div>`:''}
             ${seW>0?`<div style="position:absolute;top:3px;height:18px;left:${seStartP}%;width:${seW}%;background:${hitoColor};opacity:.5;border-radius:3px;cursor:pointer;" onclick="editarSubHito('${d._id}','${h.id}',${i})">
               <div style="position:absolute;top:0;left:0;width:${se.pct||0}%;height:100%;background:rgba(0,0,0,.15);border-radius:3px 0 0 3px;"></div>
@@ -5117,7 +5117,7 @@ function renderGanttHitoRow(d, pmo, h, hoyPct, pctPos){
         <span style="color:${hd.fecha?'var(--navy)':'var(--teal)'};text-decoration:${hd.fecha?'none':'underline'};">${hd.fecha?fmtFecha(hd.fecha):'+ Agregar'}</span>
       </td>
       <td style="padding:6px 8px;text-align:center;width:100px;">
-        <span style="font-size:10px;padding:2px 7px;border-radius:8px;background:${done?'#E6F5E6':'#F4ECE3'};color:${done?'#0B5A2E':'#4E4640'};font-weight:500;">${done?'Realizado':'Pendiente'}</span>
+        <span style="font-size:10px;padding:2px 7px;border-radius:8px;background:${done?'#E6F5E6':'#F4F1F5'};color:${done?'#0B5A2E':'#4E4640'};font-weight:500;">${done?'Realizado':'Pendiente'}</span>
       </td>
       <td style="padding:6px 8px;text-align:center;width:44px;">
         <input type="checkbox" ${done?'checked':''} style="accent-color:var(--teal);width:14px;height:14px;" onchange="toggleHito('${d._id}','${h.id}',this.checked)">

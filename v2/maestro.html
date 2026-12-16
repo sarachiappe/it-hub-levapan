@@ -9,10 +9,10 @@
 <style>
 :root {
   --navy:#2D2421;--navy-mid:#4A2350;--teal:#7A2E80;--teal-lt:#F6ECF4;
-  --white:#FFFFFF;--off:#F5F5F5;--gray:#6D6059;--gray-lt:#F4ECE3;--border:#EDE3D8;
+  --white:#FFFFFF;--off:#F5F5F5;--gray:#6D6059;--gray-lt:#F4F1F5;--border:#E6E1E8;
   --green:#2F8F5B;--blue:#1F9488;--amber:#B07A1E;--slate:#A0968F;
   --teal-dk:#5A1F5E;--blue-dk:#00796E;--gray-dk:#4E4640;--amber-dk:#6C3A00;--red:#B3261E;
-  --berenjena:#311337;--berenjena-2:#4A2350;--rojo:#EE3124;--accion:#C1291F;--masa-lt:#F4ECE3;
+  --berenjena:#311337;--berenjena-2:#4A2350;--rojo:#EE3124;--accion:#C1291F;--masa-lt:#F4F1F5;
   --mango:#FFB330;--menta:#59D7B9;--coral:#FA7F8C;--cielo:#5FB8F2;--lavanda:#B191EA;
   --titulos:'Raleway','DM Sans',sans-serif;
 }
@@ -265,7 +265,7 @@ tbody td{padding:10px 13px;color:var(--navy);vertical-align:middle;}
 .ef-kpi-delete{position:absolute;top:8px;right:8px;background:none;border:none;cursor:pointer;color:var(--gray);font-size:12px;opacity:0;transition:opacity .15s;}
 .ef-kpi-row:hover .ef-kpi-delete{opacity:1;}
 .ef-badge-completo{background:#E6F5E6;color:#0B5A2E;}
-.ef-badge-pendiente{background:#F4ECE3;color:#4E4640;}
+.ef-badge-pendiente{background:#F4F1F5;color:#4E4640;}
 
 /* BADGES */
 .badge{display:inline-flex;align-items:center;font-size:11px;padding:2px 7px;border-radius:4px;font-weight:500;white-space:nowrap;}
@@ -280,10 +280,10 @@ tbody td{padding:10px 13px;color:var(--navy);vertical-align:middle;}
 .tipo-dropdown.open{display:block;}
 .tipo-option{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:12px;color:var(--navy);transition:background .1s;}
 .tipo-option:hover{background:var(--off);}
-.badge-Alto{background:#FFE8E4;color:#B3261E;}.badge-Medio{background:#FEEED8;color:#6C3A00;}.badge-Bajo{background:#F4ECE3;color:#4E4640;}
+.badge-Alto{background:#FFE8E4;color:#B3261E;}.badge-Medio{background:#FEEED8;color:#6C3A00;}.badge-Bajo{background:#F4F1F5;color:#4E4640;}
 .badge-Alta{background:#FFE8E4;color:#B3261E;}.badge-Media{background:#FEEED8;color:#6C3A00;}.badge-Baja{background:#E6F5E6;color:#0B5A2E;}
 .badge-Finalizado{background:#E6F5E6;color:#22703B;}.badge-En-proceso{background:#DFF3FF;color:#004B7E;}
-.badge-En-Levantamiento{background:#FEEED8;color:#6C3A00;}.badge-Por-Levantar{background:#F4ECE3;color:#4E4640;}
+.badge-En-Levantamiento{background:#FEEED8;color:#6C3A00;}.badge-Por-Levantar{background:#F4F1F5;color:#4E4640;}
 .badge-En-caso-de-negocio{background:#F3ECFF;color:#5A1F5E;}.badge-Iniciativa-aprobada{background:#DFF3FF;color:#004B7E;}
 .badge-Pre-Kickoff{background:#FFE8F3;color:#742651;}
 
@@ -1228,11 +1228,11 @@ const TIPO_STYLE = {
 const PRIORIDAD_STYLE = {
   "Alta":  {bg:"#FFE8E4",c:"#B3261E",dot:"#B3261E"},
   "Media": {bg:"#FEEED8",c:"#6C3A00",dot:"#AE5B1D"},
-  "Baja":  {bg:"#F4ECE3",c:"#4E4640",dot:"#6D6059"},
+  "Baja":  {bg:"#F4F1F5",c:"#4E4640",dot:"#6D6059"},
 };
 
 const ESTADO_SOP_STYLE = {
-  "Sin iniciar": {bg:"#F4ECE3",c:"#5E534D",   dot:"#A0968F"},
+  "Sin iniciar": {bg:"#F4F1F5",c:"#5E534D",   dot:"#A0968F"},
   "Abierto":     {bg:"#FEEED8",c:"#6C3A00",dot:"#AE5B1D"},
   "En proceso":  {bg:"#F6ECF4",c:"#7A2E80",dot:"#1D6AA3"},
   "Detenido":    {bg:"#FFE8E4",c:"#B3261E",dot:"#B3261E"},
@@ -2004,7 +2004,7 @@ function renderDashboard(){
   // ── Sección 4: Soporte ──────────────────────────────────────
   const sopEstados = ["Sin iniciar","Abierto","En proceso","Cerrado"];
   const sopColors  = {"Sin iniciar":"#6D6059","Abierto":"#AE5B1D","En proceso":"#7A2E80","Cerrado":"#22703B"};
-  const sopBgs     = {"Sin iniciar":"#F4ECE3","Abierto":"#FEEED8","En proceso":"#F6ECF4","Cerrado":"#E6F5E6"};
+  const sopBgs     = {"Sin iniciar":"#F4F1F5","Abierto":"#FEEED8","En proceso":"#F6ECF4","Cerrado":"#E6F5E6"};
 
   const sopKpis = sopEstados.map(est=>{
     const cnt = SOPORTES.filter(s=>s.estado_sop===est).length;
@@ -2369,7 +2369,7 @@ function renderProyectos(lista,all){
   const filas=lista.map(d=>{
     const allPMO=loadPMO();const pmoRaw=allPMO[String(d._id)];
     const pmo=(d.ing&&d.ing[0]&&pmoRaw?._byIng?.[d.ing[0]])?pmoRaw._byIng[d.ing[0]]:(pmoRaw||{etapas:{},hitos:{},equipo:[]});
-    const prog=calcProgreso(pmo);const es=estS[d.estado]||{bg:"#F4ECE3",c:"#4E4640"};const ac=ACOL[d.area]||"#6D6059";
+    const prog=calcProgreso(pmo);const es=estS[d.estado]||{bg:"#F4F1F5",c:"#4E4640"};const ac=ACOL[d.area]||"#6D6059";
     let hEst=0,hReal=0;
     ETAPAS_BASE.forEach(e=>{(pmo.etapas?.[e.id]?.subetapas||[]).forEach(t=>{hEst+=t.horas_est||0;hReal+=t.horas_real||0;});});
     const mf=[],xf=[];
@@ -2610,7 +2610,7 @@ document.addEventListener('click',()=>{
 });
 
 function renderTipoBadge(id, tipoActual){
-  const st = TIPO_STYLE[tipoActual]||{bg:"#F4ECE3",c:"#4E4640",dot:"#6D6059"};
+  const st = TIPO_STYLE[tipoActual]||{bg:"#F4F1F5",c:"#4E4640",dot:"#6D6059"};
   const dropId = "tdrop-"+id;
   const opts = TIPOS_PROYECTO.map(t=>{
     const ts = TIPO_STYLE[t]||{dot:"#6D6059"};
@@ -2626,7 +2626,7 @@ function renderTipoBadge(id, tipoActual){
 }
 
 function renderEstadoBadge(id, estadoActual){
-  const st = ESTADO_STYLE[estadoActual]||{bg:"#F4ECE3",c:"#4E4640",dot:"#6D6059"};
+  const st = ESTADO_STYLE[estadoActual]||{bg:"#F4F1F5",c:"#4E4640",dot:"#6D6059"};
   const dropId = "edrop-"+id;
   const opts = ESTADOS_PROYECTO.map(e=>{
     const es = ESTADO_STYLE[e]||{dot:"#6D6059"};
@@ -2659,7 +2659,7 @@ function _toggleDep(checked){
 // ── Soporte: badge dropdowns Prioridad y Estado ───────────────
 
 function renderPrioridadBadge(origIdx, prioridad){
-  const st = PRIORIDAD_STYLE[prioridad]||{bg:"#F4ECE3",c:"#4E4640",dot:"#6D6059"};
+  const st = PRIORIDAD_STYLE[prioridad]||{bg:"#F4F1F5",c:"#4E4640",dot:"#6D6059"};
   const dropId = "pdrop-"+origIdx;
   const opts = PRIORIDADES_SOP.map(p=>{
     const ps = PRIORIDAD_STYLE[p]||{dot:"#6D6059"};
@@ -2675,7 +2675,7 @@ function renderPrioridadBadge(origIdx, prioridad){
 }
 
 function renderEstadoSopBadge(origIdx, estado){
-  const st = ESTADO_SOP_STYLE[estado]||{bg:"#F4ECE3",c:"#4E4640",dot:"#6D6059"};
+  const st = ESTADO_SOP_STYLE[estado]||{bg:"#F4F1F5",c:"#4E4640",dot:"#6D6059"};
   const dropId = "esdrop-"+origIdx;
   const opts = ESTADOS_SOP.map(e=>{
     const es = ESTADO_SOP_STYLE[e]||{dot:"#6D6059"};
@@ -2936,7 +2936,7 @@ function renderGanttEtapaRow(d, pmo, e, hoyPct, pctPos, rangeStart, rangeEnd, px
         </td>
         <td style="padding:5px 8px;text-align:center;width:44px;font-family:'DM Mono',monospace;font-size:12px;font-weight:600;color:var(--navy);">${se.pct||0}%</td>
         <td class="gantt-cell" style="position:relative;width:${ganttW}px;">
-          <div style="position:relative;height:24px;background:#F4ECE3;border-radius:4px;overflow:hidden;width:${ganttW}px;">
+          <div style="position:relative;height:24px;background:#F4F1F5;border-radius:4px;overflow:hidden;width:${ganttW}px;">
             ${hoyPct!==null?`<div class="gantt-today-line" style="left:${hoyPct}%;"></div>`:''}
             ${seW>0?`<div style="position:absolute;top:3px;height:18px;left:${seStartP}px;width:${seW}px;background:${seBarColor};opacity:.85;border-radius:3px;cursor:pointer;${se.bloqueado?'box-shadow:0 0 0 2px #AE5B1D;':''}" onclick="editarSubEtapa('${d._id}','${e.id}',${i})">
               ${se.bloqueado?`<span style="position:absolute;right:2px;top:1px;font-size:9px;line-height:1;">⚠️</span>`:''}
@@ -3022,7 +3022,7 @@ function renderGanttHitoRow(d, pmo, h, hoyPct, pctPos, pxPos, ganttW){
         </td>
         <td style="padding:5px 8px;text-align:center;width:44px;font-family:'DM Mono',monospace;font-size:12px;font-weight:600;color:var(--navy);">${se.pct||0}%</td>
         <td class="gantt-cell" style="position:relative;">
-          <div style="position:relative;height:24px;background:#F4ECE3;border-radius:4px;overflow:hidden;">
+          <div style="position:relative;height:24px;background:#F4F1F5;border-radius:4px;overflow:hidden;">
             ${hoyPct!==null?`<div class="gantt-today-line" style="left:${hoyPct}%;"></div>`:''}
             ${seW>0?`<div style="position:absolute;top:3px;height:18px;left:${seStartP}%;width:${seW}%;background:${hitoColor};opacity:.5;border-radius:3px;cursor:pointer;" onclick="editarSubHito('${d._id}','${h.id}',${i})">
               <div style="position:absolute;top:0;left:0;width:${se.pct||0}%;height:100%;background:rgba(0,0,0,.15);border-radius:3px 0 0 3px;"></div>
@@ -3055,7 +3055,7 @@ function renderGanttHitoRow(d, pmo, h, hoyPct, pctPos, pxPos, ganttW){
         <span style="color:${hd.fecha?'var(--navy)':'var(--teal)'};text-decoration:${hd.fecha?'none':'underline'};">${hd.fecha?fmtFecha(hd.fecha):'+ Agregar'}</span>
       </td>
       <td style="padding:6px 8px;text-align:center;width:100px;">
-        <span style="font-size:10px;padding:2px 7px;border-radius:8px;background:${done?'#E6F5E6':'#F4ECE3'};color:${done?'#0B5A2E':'#4E4640'};font-weight:500;">${done?'Realizado':'Pendiente'}</span>
+        <span style="font-size:10px;padding:2px 7px;border-radius:8px;background:${done?'#E6F5E6':'#F4F1F5'};color:${done?'#0B5A2E':'#4E4640'};font-weight:500;">${done?'Realizado':'Pendiente'}</span>
       </td>
       <td style="padding:6px 8px;text-align:center;width:44px;">
         <input type="checkbox" ${done?'checked':''} style="accent-color:var(--teal);width:14px;height:14px;" onchange="toggleHito('${d._id}','${h.id}',this.checked)">
@@ -3176,7 +3176,7 @@ function renderGantt(d, pmo){
     <th class="gantt-header-cell" style="width:100px;">Estado</th>
     <th class="gantt-header-cell" style="width:44px;">%</th>
     <th class="gantt-header-cell" style="padding:0;">
-      <div style="position:relative;height:20px;background:#F4ECE3;border-bottom:1px solid var(--border);width:${ganttW}px;min-width:400px;">
+      <div style="position:relative;height:20px;background:#F4F1F5;border-bottom:1px solid var(--border);width:${ganttW}px;min-width:400px;">
         ${semRowHTML}
       </div>
       <div style="position:relative;height:18px;background:#F4F7FB;border-bottom:2px solid var(--border);width:${ganttW}px;min-width:400px;">
