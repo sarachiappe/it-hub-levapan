@@ -2096,7 +2096,7 @@ async function _crearProyectoEnMaestro(d, datosMaestroObsoleto, ingdataObsoleto)
       const ex = md.datos.find(p=>p.escalado_desde_demanda===d._id);
       if(ex){ yaExistia = ex; return null; }
       md.datos.push({
-        _id: Date.now(), req: d.req, desc: d.desc||'', area: d.area||'TI', cuad: d.cuad||'E',
+        _id: Date.now()*1000 + Math.floor(Math.random()*1000), req: d.req, desc: d.desc||'', area: d.area||'TI', cuad: d.cuad||'E',
         tipo: 'Proyecto IA Aplicada', estado: 'En Levantamiento', solicitante: '', ing: [],
         creado: new Date().toISOString(), brief: d.brief||d.desc||'', codigo: d.codigo||'',
         escalado_desde_demanda: d._id, vinculado_ithub: true
@@ -3218,7 +3218,7 @@ function confirmarIniciativa(){
   aiResult.brief=document.getElementById("rv-brief").value;
   aiResult.procesos=document.getElementById("f-procesos")?.checked||false;
   aiResult._new=true;
-  aiResult._id = Date.now();
+  aiResult._id = Date.now()*1000 + Math.floor(Math.random()*1000);
   aiResult.codigo = generarCodigoUnico(aiResult.area, aiResult.sub, new Set(DATOS.map(x=>x.codigo).filter(Boolean)));
   DATOS.push(aiResult);
   saveToStorage();
@@ -3820,7 +3820,7 @@ function agregarTareaDesdePanel(){
   const resp = document.getElementById("d-tarea-responsable")?.value.trim()||"";
   const fecha= document.getElementById("d-tarea-fecha")?.value||"";
   const t = {
-    id: Date.now()+"",
+    id: Date.now()+"-"+Math.random().toString(36).slice(2,7),
     idxIniciativa: d._id,
     iniciativaNombre: d.req,
     area: d.area,
@@ -3879,7 +3879,7 @@ function agregarComentario(){
   if(!texto) return;
   const d = DATOS[currentDetailIdx]; if(!d) return;
   const e = {
-    id: Date.now()+"",
+    id: Date.now()+"-"+Math.random().toString(36).slice(2,7),
     idxIniciativa: d._id,
     iniciativaNombre: d.req,
     texto,
@@ -5618,7 +5618,7 @@ function agregarComentarioPMO(){
   const d = _pmoCurrentD; if(!d) return;
   const idDiario = (d._esMirror && d._idIniciativaOrigen!=null) ? d._idIniciativaOrigen : d._id;
   const e = {
-    id: Date.now()+"",
+    id: Date.now()+"-"+Math.random().toString(36).slice(2,7),
     idxIniciativa: idDiario,
     iniciativaNombre: d.req,
     texto,
