@@ -6542,7 +6542,7 @@ function renderMacroProcesos(){
             <div style="font-size:10px;font-weight:600;color:var(--gray);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">Iniciativas vinculadas</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
               ${inis.map(d=>`<span onclick="openDetail(${DATOS.indexOf(d)})" style="display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:3px 10px;border-radius:10px;background:var(--off);border:1px solid var(--border);color:var(--navy);cursor:pointer;" title="${d.estado}">
-                <span style="width:6px;height:6px;border-radius:50%;background:${{Financiera:'#22703B',Supply:'#7A2E80',Mercadeo:'#AB517F',Comercial:'#4A2350',Plantas:'#0F7369',Legal:'#8A5900',Países:'#8A5900',Administrativo:'#6D6059',Biolev:'#22703B'}[d.area]||'#6D6059'};"></span>
+                <span style="width:6px;height:6px;border-radius:50%;background:${{Financiera:'#D1714F',Supply:'#337AEF',Mercadeo:'#B267E4',Comercial:'#AE8A0D',Plantas:'#44A386',Legal:'#803B53',Países:'#4E5D0E',Administrativo:'#389DB9',Biolev:'#930975'}[d.area]||'#6D6059'};"></span>
                 ${d.req.length>40?d.req.slice(0,40)+'…':d.req}
                 <span style="font-size:10px;opacity:.6;">${d.estado}</span>
               </span>`).join('')}
