@@ -359,8 +359,8 @@ tbody td{padding:10px 13px;color:var(--navy);vertical-align:middle;}
 .estado-option .dot{flex-shrink:0;}
 .area-Financiera{color:var(--navy);}.area-Supply{color:var(--navy);}.area-Comercial{color:var(--navy);}
 .area-Mercadeo{color:var(--navy);}.area-Plantas{color:var(--navy);}.area-Legal{color:var(--navy);}
-.accent-Financiera{background:#AE5B1D;}.accent-Supply{background:#9A6B00;}.accent-Comercial{background:#697800;}
-.accent-Mercadeo{background:#258343;}.accent-Plantas{background:#007F79;}.accent-Legal{background:#007DA4;}.accent-Países{background:#4174BF;}.accent-Administrativo{background:#7764BA;}.accent-Biolev{background:#9E5598;}
+.accent-Financiera{background:#D1714F;}.accent-Supply{background:#337AEF;}.accent-Comercial{background:#AE8A0D;}
+.accent-Mercadeo{background:#B267E4;}.accent-Plantas{background:#44A386;}.accent-Legal{background:#803B53;}.accent-Países{background:#4E5D0E;}.accent-Administrativo{background:#389DB9;}.accent-Biolev{background:#930975;}
 
 /* EMPTY */
 .empty{text-align:center;padding:50px 20px;color:var(--gray);font-size:14px;}
@@ -620,15 +620,15 @@ thead th{color:var(--gray)!important;font-family:'DM Mono',monospace;font-weight
   <div>
     <div class="filter-group-label">Área</div>
     <button class="filter-btn active" data-filter="area" data-value=""><span>Todas</span><span class="cnt">—</span></button>
-    <button class="filter-btn" data-filter="area" data-value="Financiera"><span><span class="dot" style="background:#AE5B1D"></span>Financiera</span><span class="cnt" id="cnt-Financiera">0</span></button>
-    <button class="filter-btn" data-filter="area" data-value="Supply"><span><span class="dot" style="background:#9A6B00"></span>Supply</span><span class="cnt" id="cnt-Supply">0</span></button>
-    <button class="filter-btn" data-filter="area" data-value="Mercadeo"><span><span class="dot" style="background:#258343"></span>Mercadeo</span><span class="cnt" id="cnt-Mercadeo">0</span></button>
-    <button class="filter-btn" data-filter="area" data-value="Comercial"><span><span class="dot" style="background:#697800"></span>Comercial</span><span class="cnt" id="cnt-Comercial">0</span></button>
-    <button class="filter-btn" data-filter="area" data-value="Plantas"><span><span class="dot" style="background:#007F79"></span>Plantas</span><span class="cnt" id="cnt-Plantas">0</span></button>
-    <button class="filter-btn" data-filter="area" data-value="Legal"><span><span class="dot" style="background:#007DA4"></span>Legal</span><span class="cnt" id="cnt-Legal">0</span></button>
-    <button class="filter-btn" data-filter="area" data-value="Países"><span><span class="dot" style="background:#4174BF"></span>Países</span><span class="cnt" id="cnt-Países">0</span></button>
-    <button class="filter-btn" data-filter="area" data-value="Administrativo"><span><span class="dot" style="background:#7764BA"></span>Administrativo</span><span class="cnt" id="cnt-Administrativo">0</span></button>
-    <button class="filter-btn" data-filter="area" data-value="Biolev"><span><span class="dot" style="background:#9E5598"></span>Biolev</span><span class="cnt" id="cnt-Biolev">0</span></button>
+    <button class="filter-btn" data-filter="area" data-value="Financiera"><span><span class="dot" style="background:#D1714F"></span>Financiera</span><span class="cnt" id="cnt-Financiera">0</span></button>
+    <button class="filter-btn" data-filter="area" data-value="Supply"><span><span class="dot" style="background:#337AEF"></span>Supply</span><span class="cnt" id="cnt-Supply">0</span></button>
+    <button class="filter-btn" data-filter="area" data-value="Mercadeo"><span><span class="dot" style="background:#B267E4"></span>Mercadeo</span><span class="cnt" id="cnt-Mercadeo">0</span></button>
+    <button class="filter-btn" data-filter="area" data-value="Comercial"><span><span class="dot" style="background:#AE8A0D"></span>Comercial</span><span class="cnt" id="cnt-Comercial">0</span></button>
+    <button class="filter-btn" data-filter="area" data-value="Plantas"><span><span class="dot" style="background:#44A386"></span>Plantas</span><span class="cnt" id="cnt-Plantas">0</span></button>
+    <button class="filter-btn" data-filter="area" data-value="Legal"><span><span class="dot" style="background:#803B53"></span>Legal</span><span class="cnt" id="cnt-Legal">0</span></button>
+    <button class="filter-btn" data-filter="area" data-value="Países"><span><span class="dot" style="background:#4E5D0E"></span>Países</span><span class="cnt" id="cnt-Países">0</span></button>
+    <button class="filter-btn" data-filter="area" data-value="Administrativo"><span><span class="dot" style="background:#389DB9"></span>Administrativo</span><span class="cnt" id="cnt-Administrativo">0</span></button>
+    <button class="filter-btn" data-filter="area" data-value="Biolev"><span><span class="dot" style="background:#930975"></span>Biolev</span><span class="cnt" id="cnt-Biolev">0</span></button>
   </div>
   <div id="sidebar-macro-filter">
     <div class="filter-group-label">Macroproceso</div>
@@ -2451,7 +2451,7 @@ let DATOS = DATOS_BASE.map(d=>({...d}));
 // HELPERS
 // ══════════════════════════════════════════════
 const CUAD_LABEL={E:"Estratégico",QW:"Quick win",H:"Habilitador",D:"Evaluar / diferir"};
-const AREA_DOT={Financiera:"#AE5B1D",Supply:"#9A6B00",Comercial:"#697800",Mercadeo:"#258343",Plantas:"#007F79",Legal:"#007DA4",Países:"#4174BF",Administrativo:"#7764BA",Biolev:"#9E5598"};
+const AREA_DOT={Financiera:"#D1714F",Supply:"#337AEF",Comercial:"#AE8A0D",Mercadeo:"#B267E4",Plantas:"#44A386",Legal:"#803B53",Países:"#4E5D0E",Administrativo:"#389DB9",Biolev:"#930975"};
 
 let filters={tipo:"",area:"",impacto:"",complejidad:"",estado:"",macro:""};
 let searchQ="";
@@ -3389,7 +3389,7 @@ function renderEjecutivo(){
     cargarMaestroMirror().then(()=>{ if(view==='ejecutivo') renderEjecutivo(); });
   }
 
-  const AREA_COL = {Financiera:"#AE5B1D",Supply:"#9A6B00",Mercadeo:"#258343",Comercial:"#697800",Plantas:"#007F79",Legal:"#007DA4",Países:"#4174BF",Administrativo:"#7764BA",Biolev:"#9E5598"};
+  const AREA_COL = {Financiera:"#D1714F",Supply:"#337AEF",Mercadeo:"#B267E4",Comercial:"#AE8A0D",Plantas:"#44A386",Legal:"#803B53",Países:"#4E5D0E",Administrativo:"#389DB9",Biolev:"#930975"};
   const ESTADO_COLOR_MAP = {"Por Levantar":"#6D6059","En Levantamiento":"#8A5900","En caso de negocio":"#6E56AE","Iniciativa aprobada":"#1D6AA3","Detenido":"#B3261E"};
   const hoy = new Date().toISOString().slice(0,10);
 
@@ -3538,7 +3538,7 @@ function renderEjecutivo(){
       <div style="display:flex;align-items:center;gap:7px;font-size:11.5px;padding:3px 0;">
         <span style="width:9px;height:9px;border-radius:3px;background:${s.color};flex-shrink:0;"></span>
         <span style="flex:1;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.label}</span>
-        <span style="font-family:'DM Mono',monospace;font-weight:700;color:${s.color};">${s.value}</span>
+        <span style="font-family:'DM Mono',monospace;font-weight:700;color:var(--navy);">${s.value}</span>
       </div>`).join('');
     return `<div style="display:flex;gap:20px;align-items:center;">
       <div style="position:relative;width:${size}px;height:${size}px;flex-shrink:0;">
@@ -3941,7 +3941,7 @@ function renderTareasGlobal(){
 
   const totalPend = todas.filter(t=>!t.done).length;
   const totalIni  = grupos.length;
-  const AREA_COLOR = {Financiera:"#AE5B1D",Supply:"#9A6B00",Mercadeo:"#258343",Comercial:"#697800",Plantas:"#007F79",Legal:"#007DA4"};
+  const AREA_COLOR = {Financiera:"#D1714F",Supply:"#337AEF",Mercadeo:"#B267E4",Comercial:"#AE8A0D",Plantas:"#44A386",Legal:"#803B53"};
 
   function tareaCardHTML(t){
     const vencida = t.fecha && t.fecha < hoy;
@@ -4490,7 +4490,7 @@ function renderProyectos(){
   if(filters.impacto)     proyectos = proyectos.filter(d=>d.impacto===filters.impacto);
   if(filters.complejidad) proyectos = proyectos.filter(d=>d.complejidad===filters.complejidad);
   if(searchQ){ const q=searchQ.toLowerCase(); proyectos = proyectos.filter(d=>d.req.toLowerCase().includes(q)||d.area.toLowerCase().includes(q)); }
-  const AREA_COL = {Financiera:"#AE5B1D",Supply:"#9A6B00",Mercadeo:"#258343",Comercial:"#697800",Plantas:"#007F79",Legal:"#007DA4",Países:"#4174BF",Administrativo:"#7764BA",Biolev:"#9E5598"};
+  const AREA_COL = {Financiera:"#D1714F",Supply:"#337AEF",Mercadeo:"#B267E4",Comercial:"#AE8A0D",Plantas:"#44A386",Legal:"#803B53",Países:"#4E5D0E",Administrativo:"#389DB9",Biolev:"#930975"};
   const ETAPA_COL = {prekickoff:"#4A2350",descubrimiento:"#1D6AA3",desarrollo:"#0F7369",pruebas:"#6E56AE",estabilizacion:"#8A5900"};
   const hoy = new Date();
   const hoyStr = hoy.toISOString().slice(0,10);
@@ -4818,7 +4818,7 @@ function cerrarPanelProyecto(){
 function renderPMODetail(d, pmo){
   pmo = pmo || getPMO(d._id);
   const prog = calcProgreso(pmo);
-  const AREA_COL = {Financiera:"#AE5B1D",Supply:"#9A6B00",Mercadeo:"#258343",Comercial:"#697800",Plantas:"#007F79",Legal:"#007DA4",Países:"#4174BF",Administrativo:"#7764BA",Biolev:"#9E5598"};
+  const AREA_COL = {Financiera:"#D1714F",Supply:"#337AEF",Mercadeo:"#B267E4",Comercial:"#AE8A0D",Plantas:"#44A386",Legal:"#803B53",Países:"#4E5D0E",Administrativo:"#389DB9",Biolev:"#930975"};
   const ac = AREA_COL[d.area]||"#6D6059";
 
   return `
