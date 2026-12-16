@@ -2301,7 +2301,7 @@ function guardarNuevoSoporte(){
   const fechaAp   = document.getElementById('ns-fecha-ap')?.value||new Date().toISOString().slice(0,10);
 
   const nuevo = {
-    _id:           Date.now(),
+    _id:           Date.now()*1000 + Math.floor(Math.random()*1000),
     tarea:         nombre,
     proyecto,
     desc,
