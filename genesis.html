@@ -1392,19 +1392,20 @@ const UI = {
   kbResp: '',
   kbVencidas: false,
   ifVista: 'tabla',          // 'tabla' | 'crono' | 'matriz'
+  pVista: 'tabla',           // vista de Proyectos (quick wins): 'tabla' | 'crono' | 'matriz'
   ifF: { linea: '', razon: '', estado: '', lider: '' },
   panel: null,               // { tipo, codigo, volver, foco }
   dragCodigo: null
 };
 try {
   const g = JSON.parse(localStorage.getItem('genesis_ui') || '{}');
-  ['kbProyecto', 'kbResp', 'ifVista'].forEach(k => { if (g[k] !== undefined) UI[k] = g[k]; });
+  ['kbProyecto', 'kbResp', 'ifVista', 'pVista'].forEach(k => { if (g[k] !== undefined) UI[k] = g[k]; });
 } catch (_) {}
 function guardarUI() {
-  try { localStorage.setItem('genesis_ui', JSON.stringify({ kbProyecto: UI.kbProyecto, kbResp: UI.kbResp, ifVista: UI.ifVista })); } catch (_) {}
+  try { localStorage.setItem('genesis_ui', JSON.stringify({ kbProyecto: UI.kbProyecto, kbResp: UI.kbResp, ifVista: UI.ifVista, pVista: UI.pVista })); } catch (_) {}
 }
 
-const EQUIPO = ['Juan Dávila', 'Jennifer Acevedo'];
+const EQUIPO = ['Juan Dávila', 'Jennifer Acevedo', 'Stephany Martínez'];
 const COLOR_ESTADO = { 'Sin empezar': '#A3A9B5', 'En curso': '#2a78d6', 'En validación': '#eda100', 'Listo': '#1baf7a' };
 const MESES_C = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -1776,19 +1777,55 @@ function renderProyectos() {
   const lista = transversales().filter(p => !q || p.codigo.toLowerCase().includes(q) || p.nombre.toLowerCase().includes(q))
     .filter(p => !fm || (fm === '__T' ? !EA.proyectos[p.proyectoRelacionado] : p.proyectoRelacionado === fm));
   const foco = proyectoFoco();
+  if (!['tabla', 'crono', 'matriz'].includes(UI.pVista)) UI.pVista = 'tabla';
   let h = '<div class="page-head"><div><h2>Quick wins</h2><p>Quick wins del área y el proyecto al que pertenecen · clic para ver su ficha</p></div>' +
     '<button class="btn btn-pri" onclick="abrirNuevoProyecto()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>Nuevo</button></div>';
-  h += '<div class="sbar"><div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>' +
+  h += '<div class="sbar"><div class="seg" role="tablist" aria-label="Vista de quick wins">' +
+    [['tabla', 'Tabla'], ['crono', 'Cronograma'], ['matriz', 'Matriz']].map(([k, t]) => '<button role="tab" aria-selected="' + (UI.pVista === k) + '" class="' + (UI.pVista === k ? 'on' : '') + '" onclick="pVista(\'' + k + '\')">' + t + '</button>').join('') + '</div>' +
+    '<div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>' +
     '<input class="input" id="buscarProy" placeholder="Buscar por código o nombre" value="' + esc(UI.busqueda) + '" oninput="buscarProyectos(this.value)"></div>' +
     '<select class="select" id="filtroMadre" aria-label="Proyecto relacionado" onchange="filtrarMadre(this.value)">' + opt('', 'Todos los proyectos', fm) + proyectosMadre().map(m => opt(m.codigo, m.nombre, fm)).join('') + opt('__T', 'Transversal (sin proyecto)', fm) + '</select>' +
     (foco ? '<span class="grow"></span><button class="btn btn-sm" onclick="setSection(\'integracion\')">Ver ' + esc(foco.nombre) + ' →</button>' : '') + '</div>';
-  h += '<div class="tablewrap"><table class="tbl"><thead><tr><th>Código</th><th>Quick win</th><th>Proyecto</th><th>Fase</th><th>Estado</th><th>Avance</th><th>Fecha compromiso</th></tr></thead><tbody>' +
+  const vacio = '<div class="card empty">' + (q || fm ? 'Ningún quick win coincide con el filtro' : 'Aún no hay quick wins') + '</div>';
+  if (UI.pVista === 'crono') h += lista.length ? pCrono(lista) : vacio;
+  else if (UI.pVista === 'matriz') h += lista.length ? pMatriz(lista) : vacio;
+  else h += pTabla(lista, q, fm);
+  el.innerHTML = h;
+  if (UI.pVista === 'crono') {
+    const g = document.getElementById('ganttP'); const t = document.getElementById('gTodayP');
+    if (g && t && !g.dataset.scrolled) { g.scrollLeft = Math.max(0, t.offsetLeft - 300); g.dataset.scrolled = '1'; }
+  }
+}
+function pVista(v) { UI.pVista = v; guardarUI(); renderProyectos(); }
+function pTabla(lista, q, fm) {
+  return '<div class="tablewrap"><table class="tbl"><thead><tr><th>Código</th><th>Quick win</th><th>Proyecto</th><th>Fase</th><th>Estado</th><th>Avance</th><th>Fecha compromiso</th></tr></thead><tbody>' +
     (lista.length ? lista.map(p => {
       const l = actividadesDe(p.codigo);
       return '<tr class="click" onclick="abrirProyecto(\'' + jsq(p.codigo) + '\')"><td><span class="code">' + esc(p.codigo) + '</span></td><td style="font-weight:500">' + esc(p.nombre) + (p.revisar ? '<span class="revisar-tag">Revisar</span>' : '') + '</td><td>' + madreTag(EA.proyectos[p.proyectoRelacionado] ? p.proyectoRelacionado : null) + '</td><td>' + faseHtml(p.fase) + '</td><td>' + stHtml(p.estado) + '</td><td>' + progHtml(l.filter(a => a.estado === 'Listo').length, l.length) + '</td><td>' + fechaHtml(p.fechaCompromiso, proyVencido(p)) + '</td></tr>';
     }).join('') : '<tr><td colspan="7"><div class="empty">' + (q || fm ? 'Ningún quick win coincide con el filtro' : 'Aún no hay quick wins') + '</div></td></tr>') +
     '</tbody></table></div>';
-  el.innerHTML = h;
+}
+// Cronograma de quick wins: un grupo por quick win con sus actividades (misma lógica que Integración Financiera)
+function pCrono(lista) {
+  const grupos = lista.map(p => [p.codigo + ' · ' + p.nombre, actividadesDe(p.codigo).slice().sort(ordenFecha),
+    '<span class="code" onclick="event.stopPropagation();abrirProyecto(\'' + jsq(p.codigo) + '\')" style="cursor:pointer">' + esc(p.codigo) + '</span><span class="n">' + esc(p.nombre) + '</span>']).filter(g => g[1].length);
+  const sinActs = lista.length - grupos.length;
+  return cronoGantt(grupos, { id: 'ganttP', hoyId: 'gTodayP', titulo: 'Quick win / actividad', corto: a => a.codigo.replace(/^QW-\d+-/, '') }) +
+    (sinActs ? '<p class="muted" style="font-size:12px;margin-top:6px">' + sinActs + ' quick win' + (sinActs === 1 ? '' : 's') + ' sin actividades no aparece' + (sinActs === 1 ? '' : 'n') + ' en el cronograma.</p>' : '');
+}
+// Matriz de quick wins: quick win × fase de la actividad, con listas / total
+function pMatriz(lista) {
+  const acts = lista.flatMap(p => actividadesDe(p.codigo));
+  if (!acts.length) return '<div class="card empty">Los quick wins filtrados aún no tienen actividades</div>';
+  const fases = EA_FASES.filter(f => acts.some(a => a.fase === f));
+  if (acts.some(a => !EA_FASES.includes(a.fase))) fases.push('Sin fase');
+  return matrizAvance({
+    id: 'matrizP',
+    titulo: 'Quick win \\ Fase',
+    filas: lista.map(p => ({ clave: p.codigo, titulo: p.codigo + ' ' + p.nombre, onclick: 'abrirProyecto(\'' + jsq(p.codigo) + '\')', html: '<span class="code">' + esc(p.codigo) + '</span> ' + esc(p.nombre) })),
+    columnas: fases,
+    celda: (cod, f) => actividadesDe(cod).filter(a => (EA_FASES.includes(a.fase) ? a.fase : 'Sin fase') === f)
+  });
 }
 function filtrarMadre(v) { UI.filtroMadre = v; renderProyectos(); }
 function buscarProyectos(v) {
@@ -1947,19 +1984,33 @@ function ifMatriz(acts) {
   const razones = EA_RAZONES.filter(r => acts.some(a => a.razonSocial === r));
   if (acts.some(a => !a.razonSocial)) razones.push('Sin razón social');
   if (!lineas.length) return '<div class="card empty">Ninguna actividad coincide con los filtros</div>';
-  const cell = (l, r) => {
-    const c = acts.filter(a => (a.linea || 'Sin línea') === l && (a.razonSocial || 'Sin razón social') === r);
-    if (!c.length) return '<td><span class="muted">—</span></td>';
-    const li = c.filter(a => a.estado === 'Listo').length, pct = Math.round(li / c.length * 100);
+  return matrizAvance({
+    titulo: 'Línea \\ Razón social',
+    filas: lineas.map(l => ({ clave: l, html: esc(l) })),
+    columnas: razones,
+    celda: (l, r) => acts.filter(a => (a.linea || 'Sin línea') === l && (a.razonSocial || 'Sin razón social') === r)
+  });
+}
+// Matriz de avance compartida (Integración Financiera y Proyectos): cada celda = actividades listas / total
+function matrizAvance(cfg) {
+  const cell = (f, c) => {
+    const lista = cfg.celda(f.clave, c);
+    if (!lista.length) return '<td><span class="muted">—</span></td>';
+    const li = lista.filter(a => a.estado === 'Listo').length, pct = Math.round(li / lista.length * 100);
     const alpha = 0.08 + 0.72 * (pct / 100);
-    return '<td><span class="mcell" style="background:rgba(27,175,122,' + alpha.toFixed(2) + ')" title="' + esc(l + ' × ' + r) + ': ' + li + ' de ' + c.length + ' listas (' + pct + '%)">' + li + '/' + c.length + '<small>' + pct + '%</small></span></td>';
+    return '<td><span class="mcell" style="background:rgba(27,175,122,' + alpha.toFixed(2) + ')" title="' + esc((f.titulo || f.clave) + ' × ' + c) + ': ' + li + ' de ' + lista.length + ' listas (' + pct + '%)">' + li + '/' + lista.length + '<small>' + pct + '%</small></span></td>';
   };
-  return '<div class="tablewrap"><table class="tbl matrix"><thead><tr><th>Línea \\ Razón social</th>' + razones.map(r => '<th>' + esc(r) + '</th>').join('') + '</tr></thead><tbody>' +
-    lineas.map(l => '<tr><td style="font-weight:500;white-space:nowrap">' + esc(l) + '</td>' + razones.map(r => cell(l, r)).join('') + '</tr>').join('') +
+  return '<div class="tablewrap"><table class="tbl matrix"' + (cfg.id ? ' id="' + cfg.id + '"' : '') + '><thead><tr><th>' + esc(cfg.titulo) + '</th>' + cfg.columnas.map(c => '<th>' + esc(cfg.etiquetaCol ? cfg.etiquetaCol(c) : c) + '</th>').join('') + '</tr></thead><tbody>' +
+    cfg.filas.map(f => '<tr><td style="font-weight:500;white-space:nowrap"' + (f.onclick ? ' class="click" onclick="' + f.onclick + '"' : '') + '>' + f.html + '</td>' + cfg.columnas.map(c => cell(f, c)).join('') + '</tr>').join('') +
     '</tbody></table></div><p class="muted" style="font-size:12px;margin-top:8px">Cada celda muestra actividades listas / total. El verde más intenso indica mayor avance.</p>';
 }
 const PX_POR_DIA = 20;
 function ifCrono(acts) {
+  return cronoGantt(porLinea(acts), { id: 'gantt', hoyId: 'gToday', titulo: 'Línea / actividad', corto: a => a.codigo.replace(/^GEN-FIN-/, '') });
+}
+// Cronograma compartido (Integración Financiera y Proyectos). grupos = [[etiqueta, actividades, htmlEtiqueta?]]
+function cronoGantt(grupos, cfg) {
+  const acts = grupos.flatMap(g => g[1]);
   const fechas = acts.flatMap(a => [a.fechaInicio, a.fechaCompromiso]).filter(Boolean);
   if (!fechas.length) return '<div class="card empty">Ninguna actividad con fechas para dibujar</div>';
   const hoy = hoyBogota();
@@ -1978,12 +2029,11 @@ function ifCrono(acts) {
     dias += '<div class="g-d' + (dow === 1 ? ' lun' : '') + '" style="left:' + (i * PX_POR_DIA) + 'px">' + dia + '</div>';
     if (dow === 6) fondos += '<div class="g-weekend" style="left:' + (i * PX_POR_DIA) + 'px"></div>';
   }
-  const grupos = porLinea(acts);
-  let izq = '<div class="g-hd">Línea / actividad</div>', der = '';
-  grupos.forEach(([l, lista]) => {
+  let izq = '<div class="g-hd">' + esc(cfg.titulo) + '</div>', der = '';
+  grupos.forEach(([l, lista, etiqueta]) => {
     const conF = lista.filter(a => a.fechaCompromiso);
     const li = lista.filter(a => a.estado === 'Listo').length, pct = Math.round(li / lista.length * 100);
-    izq += '<div class="g-row g-grp" title="' + esc(l) + '"><span class="n">' + esc(l) + '</span><span class="muted mono" style="margin-left:auto;font-size:11px">' + li + '/' + lista.length + '</span></div>';
+    izq += '<div class="g-row g-grp" title="' + esc(l) + '">' + (etiqueta || '<span class="n">' + esc(l) + '</span>') + '<span class="muted mono" style="margin-left:auto;font-size:11px">' + li + '/' + lista.length + '</span></div>';
     let sum = '';
     if (conF.length) {
       const s = conF.map(a => a.fechaInicio || a.fechaCompromiso).reduce((a, b) => a < b ? a : b);
@@ -1992,7 +2042,7 @@ function ifCrono(acts) {
     }
     der += '<div class="g-row g-grp" style="position:relative">' + sum + '</div>';
     lista.forEach(a => {
-      izq += '<div class="g-row" onclick="abrirActividad(\'' + jsq(a.codigo) + '\')" title="' + esc(a.codigo + ' · ' + a.nombre) + '"><span class="code">' + esc(a.codigo.replace(/^GEN-FIN-/, '')) + '</span><span class="n">' + esc(a.nombre) + '</span></div>';
+      izq += '<div class="g-row" onclick="abrirActividad(\'' + jsq(a.codigo) + '\')" title="' + esc(a.codigo + ' · ' + a.nombre) + '"><span class="code">' + esc(cfg.corto(a)) + '</span><span class="n">' + esc(a.nombre) + '</span></div>';
       let bar = '';
       if (a.fechaCompromiso) {
         const s = a.fechaInicio && a.fechaInicio <= a.fechaCompromiso ? a.fechaInicio : a.fechaCompromiso;
@@ -2003,9 +2053,9 @@ function ifCrono(acts) {
     });
   });
   const hoyX = px(hoy) + PX_POR_DIA / 2;
-  return '<div class="gantt" id="gantt"><div class="g-grid"><div class="g-left">' + izq + '</div>' +
+  return '<div class="gantt" id="' + cfg.id + '"><div class="g-grid"><div class="g-left">' + izq + '</div>' +
     '<div class="g-right" style="width:' + W + 'px"><div class="g-hd" style="width:' + W + 'px;position:sticky"><div class="g-months" style="width:' + W + 'px">' + meses + '</div><div class="g-days" style="width:' + W + 'px">' + dias + '</div></div>' +
-    '<div class="g-body" style="width:' + W + 'px">' + fondos + '<div class="g-today" id="gToday" style="left:' + hoyX + 'px"></div><div class="g-today-lbl" style="left:' + hoyX + 'px">Hoy</div>' + der + '</div></div></div></div>' +
+    '<div class="g-body" style="width:' + W + 'px">' + fondos + '<div class="g-today" id="' + cfg.hoyId + '" style="left:' + hoyX + 'px"></div><div class="g-today-lbl" style="left:' + hoyX + 'px">Hoy</div>' + der + '</div></div></div></div>' +
     '<div class="legend" style="margin-top:10px">' + EA_ESTADOS.map(e => '<span class="st" data-e="' + e + '">' + e + '</span>').join('') + '<span class="fecha venc">Vencida (borde rojo)</span></div>';
 }
 
