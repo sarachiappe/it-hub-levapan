@@ -555,6 +555,9 @@ body{background:var(--berenjena);}
 .resp-estado[data-t="error"]{color:#B42318;font-weight:500;}
 @media (max-width:760px){ .resp-state{order:-1;} .resp-grid{grid-template-columns:1fr 1fr 1fr;} }
 
+/* Proyecto listado junto a los quick wins (update-ea-proyectos-generales) */
+.tipo-tag{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:10px;font-size:10.5px;font-weight:600;letter-spacing:.02em;background:#F1ECF3;color:#4A2350;vertical-align:1px;}
+
 @media (max-width:760px){
   .header{padding:0 16px;height:auto;min-height:60px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px;}
   .header-sub,.user-chip,.header-badge{display:none;}
@@ -986,11 +989,17 @@ async function _conReintento(fn, intentos = 8) {
   }
 }
 
+// Solo Integración Financiera tiene pestaña propia y se sigue por línea, razón social y tipo
+// (update-ea-proyectos-generales). Los demás proyectos se manejan como los quick wins: por fase.
+const PROYECTO_IF = 'GEN-FIN';
+function esProyectoIF(cod) { return cod === PROYECTO_IF; }
+
 function _validarProyecto(data) {
   if (!data || !data.nombre || !String(data.nombre).trim()) return 'El nombre es obligatorio.';
   if (!EA_TIPOS_PROYECTO.includes(data.tipo)) return 'Tipo de proyecto no válido.';
   if (data.tipo === 'transversal' && !EA_FASES.includes(data.fase)) return 'La fase es obligatoria para proyectos transversales.';
   if (data.tipo === 'foco' && !data.frente) return 'El frente es obligatorio para proyectos foco.';
+  if (data.tipo === 'foco' && data.fase && !EA_FASES.includes(data.fase)) return 'Fase no válida.';
   if (data.tipo === 'transversal' && data.proyectoRelacionado === undefined) return 'Elige el proyecto relacionado o "Transversal (sin proyecto)".';
   if (data.tipo === 'foco' && data.proyectoRelacionado) return 'Un proyecto no puede tener proyecto relacionado.';
   if (data.estado && !EA_ESTADOS.includes(data.estado)) return 'Estado no válido.';
@@ -1043,7 +1052,7 @@ async function eaCrearProyecto(data) {
     tx.set(proyRef, {
       nombre: String(data.nombre).trim(),
       tipo: data.tipo,
-      fase: data.tipo === 'transversal' ? data.fase : null,
+      fase: data.tipo === 'transversal' ? data.fase : (data.frente === 'FIN' ? null : (data.fase || null)),
       frente: data.tipo === 'foco' ? data.frente : null,
       proyectoRelacionado: data.tipo === 'transversal' ? (data.proyectoRelacionado || null) : null,
       estado: data.estado || 'Sin empezar',
@@ -1063,12 +1072,12 @@ async function eaCrearProyecto(data) {
   return codigo;
 }
 
-function _validarActividad(proy, data) {
+function _validarActividad(proy, data, proyCodigo) {
   if (!proy) return 'El proyecto no existe.';
   if (!data || !data.nombre || !String(data.nombre).trim()) return 'El nombre es obligatorio.';
   if (!data.fechaCompromiso) return 'La fecha compromiso es obligatoria.';
   if (data.estado && !EA_ESTADOS.includes(data.estado)) return 'Estado no válido.';
-  if (proy.tipo === 'foco') {
+  if (proy.tipo === 'foco' && esProyectoIF(proyCodigo)) {
     if (!EA_LINEAS.includes(data.linea)) return 'La línea es obligatoria.';
     if (!EA_RAZONES.includes(data.razonSocial)) return 'La razón social es obligatoria.';
     if (!EA_TIPOS_ACT.includes(data.tipoActividad)) return 'El tipo de actividad es obligatorio.';
@@ -1083,7 +1092,7 @@ async function eaCrearActividad(proyCodigo, data) {
   return _conReintento(() => db.runTransaction(async tx => {
     const proySnap = await tx.get(proyRef);
     const proy = proySnap.exists ? proySnap.data() : null;
-    const err = _validarActividad(proy, data);
+    const err = _validarActividad(proy, data, proyCodigo);
     if (err) throw new Error(err);
     const metaSnap = await tx.get(metaRef);
     const cont = metaSnap.exists ? metaSnap.data() : {};
@@ -1108,9 +1117,9 @@ async function eaCrearActividad(proyCodigo, data) {
       bloqueador: data.bloqueador || '',
       proximoPaso: data.proximoPaso || '',
       fase: data.fase || null,
-      linea: proy.tipo === 'foco' ? data.linea : null,
-      razonSocial: proy.tipo === 'foco' ? data.razonSocial : null,
-      tipoActividad: proy.tipo === 'foco' ? data.tipoActividad : null,
+      linea: esProyectoIF(proyCodigo) ? data.linea : null,
+      razonSocial: esProyectoIF(proyCodigo) ? data.razonSocial : null,
+      tipoActividad: esProyectoIF(proyCodigo) ? data.tipoActividad : null,
       revisar: false, motivoRevisar: '',
       creadoPor: _usuario.email, creadoEn: FV.serverTimestamp(),
       actualizadoPor: _usuario.email, actualizadoEn: FV.serverTimestamp()
@@ -1475,11 +1484,17 @@ function opcionesMadre(sel, conVacio) {
   return (conVacio ? '<option value="" disabled' + (sel === undefined ? ' selected' : '') + '>— Elegir —</option>' : '') +
     proyectosMadre().map(m => opt(m.codigo, m.nombre, sel)).join('') + opt('__T', 'Transversal (sin proyecto)', sel === null ? '__T' : sel);
 }
+// Lo que se gestiona en la pestaña Proyectos: quick wins + proyectos sin pestaña propia (update-ea-proyectos-generales)
+function proyectosLista() {
+  return Object.entries(EA.proyectos).filter(([cod, p]) => p.tipo === 'transversal' || (p.tipo === 'foco' && !esProyectoIF(cod)))
+    .map(([codigo, p]) => ({ codigo, ...p })).sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === 'foco' ? -1 : 1) || a.codigo.localeCompare(b.codigo));
+}
 function quickWinsDe(codMadre) { return transversales().filter(p => (p.proyectoRelacionado || null) === codMadre); }
 
+// El proyecto con pestaña propia (Integración Financiera)
 function proyectoFoco() {
-  const e = Object.entries(EA.proyectos).find(([, p]) => p.tipo === 'foco');
-  return e ? { codigo: e[0], ...e[1] } : null;
+  const p = EA.proyectos[PROYECTO_IF];
+  return p ? { codigo: PROYECTO_IF, ...p } : null;
 }
 function todasActividades() { return Object.entries(EA.actividades).map(([codigo, a]) => ({ codigo, ...a })); }
 function ordenFecha(a, b) {
@@ -1491,7 +1506,7 @@ function responsablesDe(a) { return (a.responsable || '').split(',').map(s => s.
 function nComent(cod) { return (EA.comentarios[cod] || []).length; }
 function etapaDe(a) {
   const p = EA.proyectos[a.proyecto];
-  if (p && p.tipo === 'foco') return a.linea || 'Sin línea';
+  if (p && esProyectoIF(a.proyecto)) return a.linea || 'Sin línea';
   return a.fase ? a.fase.replace(/^\d\s*/, 'F' + faseNum(a.fase) + ' · ') : 'Sin fase';
 }
 // ══════════════════════════════════════════════
@@ -1662,13 +1677,13 @@ function renderDashboard() {
   const listasFoco = actsFoco.filter(a => a.estado === 'Listo').length;
 
   // Tarjetas principales
-  const vencQW = vencidas.filter(a => EA.proyectos[a.proyecto] && EA.proyectos[a.proyecto].tipo === 'transversal').length;
+  const vencQW = vencidas.filter(a => EA.proyectos[a.proyecto] && !esProyectoIF(a.proyecto)).length;
   let h = '<div class="dash-wrap"><div class="page-head"><div><h2>Vista ejecutiva</h2><p>Génesis · Excelencia Analítica · ' + fmtF(hoy, true) + '</p></div></div>';
   h += '<div class="heroes">' +
     hero('h-blue', '🚀', qws.length, 'Quick wins', qws.filter(p => p.estado !== 'Listo').length + ' activos · ' + actsQW(qws) + ' actividades', "setSection('proyectos')") +
     hero('h-teal', '', pctFoco + '<span class="pct">%</span>', 'Integración Financiera', listasFoco + ' de ' + actsFoco.length + ' actividades listas', "setSection('integracion')", ring(pctFoco)) +
     hero('h-violet', '📋', abiertas.length, 'Actividades abiertas', 'de ' + acts.length + ' en total', "abrirKanban('ALL',false)") +
-    hero('h-red', '⏰', vencidas.length, 'Vencidas', vencQW + ' en quick wins · ' + (vencidas.length - vencQW) + ' en Integración', "abrirKanban('ALL',true)") +
+    hero('h-red', '⏰', vencidas.length, 'Vencidas', vencQW + ' en Proyectos · ' + (vencidas.length - vencQW) + ' en Integración', "abrirKanban('ALL',true)") +
     hero('h-amber', '🔎', revisar, 'Por revisar', 'datos incompletos de la migración', '') +
     '</div>';
 
@@ -1774,19 +1789,19 @@ function renderProyectos() {
   const el = document.getElementById('sec-proyectos');
   const q = UI.busqueda.trim().toLowerCase();
   const fm = UI.filtroMadre;
-  const lista = transversales().filter(p => !q || p.codigo.toLowerCase().includes(q) || p.nombre.toLowerCase().includes(q))
-    .filter(p => !fm || (fm === '__T' ? !EA.proyectos[p.proyectoRelacionado] : p.proyectoRelacionado === fm));
+  const lista = proyectosLista().filter(p => !q || p.codigo.toLowerCase().includes(q) || p.nombre.toLowerCase().includes(q))
+    .filter(p => !fm || (fm === '__T' ? (p.tipo === 'transversal' && !EA.proyectos[p.proyectoRelacionado]) : (p.proyectoRelacionado === fm || p.codigo === fm)));
   const foco = proyectoFoco();
   if (!['tabla', 'crono', 'matriz'].includes(UI.pVista)) UI.pVista = 'tabla';
-  let h = '<div class="page-head"><div><h2>Quick wins</h2><p>Quick wins del área y el proyecto al que pertenecen · clic para ver su ficha</p></div>' +
+  let h = '<div class="page-head"><div><h2>Proyectos y quick wins</h2><p>Proyectos del área y quick wins con el proyecto al que pertenecen · clic para ver su ficha</p></div>' +
     '<button class="btn btn-pri" onclick="abrirNuevoProyecto()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>Nuevo</button></div>';
-  h += '<div class="sbar"><div class="seg" role="tablist" aria-label="Vista de quick wins">' +
+  h += '<div class="sbar"><div class="seg" role="tablist" aria-label="Vista de proyectos y quick wins">' +
     [['tabla', 'Tabla'], ['crono', 'Cronograma'], ['matriz', 'Matriz']].map(([k, t]) => '<button role="tab" aria-selected="' + (UI.pVista === k) + '" class="' + (UI.pVista === k ? 'on' : '') + '" onclick="pVista(\'' + k + '\')">' + t + '</button>').join('') + '</div>' +
     '<div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>' +
     '<input class="input" id="buscarProy" placeholder="Buscar por código o nombre" value="' + esc(UI.busqueda) + '" oninput="buscarProyectos(this.value)"></div>' +
-    '<select class="select" id="filtroMadre" aria-label="Proyecto relacionado" onchange="filtrarMadre(this.value)">' + opt('', 'Todos los proyectos', fm) + proyectosMadre().map(m => opt(m.codigo, m.nombre, fm)).join('') + opt('__T', 'Transversal (sin proyecto)', fm) + '</select>' +
+    '<select class="select" id="filtroMadre" aria-label="Proyecto relacionado" onchange="filtrarMadre(this.value)">' + opt('', 'Todos los proyectos', fm) + proyectosMadre().map(m => opt(m.codigo, m.nombre, fm)).join('') + opt('__T', 'Quick wins transversales', fm) + '</select>' +
     (foco ? '<span class="grow"></span><button class="btn btn-sm" onclick="setSection(\'integracion\')">Ver ' + esc(foco.nombre) + ' →</button>' : '') + '</div>';
-  const vacio = '<div class="card empty">' + (q || fm ? 'Ningún quick win coincide con el filtro' : 'Aún no hay quick wins') + '</div>';
+  const vacio = '<div class="card empty">' + (q || fm ? 'Ningún proyecto ni quick win coincide con el filtro' : 'Aún no hay proyectos ni quick wins') + '</div>';
   if (UI.pVista === 'crono') h += lista.length ? pCrono(lista) : vacio;
   else if (UI.pVista === 'matriz') h += lista.length ? pMatriz(lista) : vacio;
   else h += pTabla(lista, q, fm);
@@ -1798,11 +1813,11 @@ function renderProyectos() {
 }
 function pVista(v) { UI.pVista = v; guardarUI(); renderProyectos(); }
 function pTabla(lista, q, fm) {
-  return '<div class="tablewrap"><table class="tbl"><thead><tr><th>Código</th><th>Quick win</th><th>Proyecto</th><th>Fase</th><th>Estado</th><th>Avance</th><th>Fecha compromiso</th></tr></thead><tbody>' +
+  return '<div class="tablewrap"><table class="tbl"><thead><tr><th>Código</th><th>Nombre</th><th>Proyecto</th><th>Fase</th><th>Estado</th><th>Avance</th><th>Fecha compromiso</th></tr></thead><tbody>' +
     (lista.length ? lista.map(p => {
       const l = actividadesDe(p.codigo);
-      return '<tr class="click" onclick="abrirProyecto(\'' + jsq(p.codigo) + '\')"><td><span class="code">' + esc(p.codigo) + '</span></td><td style="font-weight:500">' + esc(p.nombre) + (p.revisar ? '<span class="revisar-tag">Revisar</span>' : '') + '</td><td>' + madreTag(EA.proyectos[p.proyectoRelacionado] ? p.proyectoRelacionado : null) + '</td><td>' + faseHtml(p.fase) + '</td><td>' + stHtml(p.estado) + '</td><td>' + progHtml(l.filter(a => a.estado === 'Listo').length, l.length) + '</td><td>' + fechaHtml(p.fechaCompromiso, proyVencido(p)) + '</td></tr>';
-    }).join('') : '<tr><td colspan="7"><div class="empty">' + (q || fm ? 'Ningún quick win coincide con el filtro' : 'Aún no hay quick wins') + '</div></td></tr>') +
+      return '<tr class="click" onclick="abrirProyecto(\'' + jsq(p.codigo) + '\')"><td><span class="code">' + esc(p.codigo) + '</span></td><td style="font-weight:500">' + esc(p.nombre) + (p.tipo === 'foco' ? '<span class="tipo-tag">Proyecto</span>' : '') + (p.revisar ? '<span class="revisar-tag">Revisar</span>' : '') + '</td><td>' + (p.tipo === 'foco' ? '<span class="muted">—</span>' : madreTag(EA.proyectos[p.proyectoRelacionado] ? p.proyectoRelacionado : null)) + '</td><td>' + faseHtml(p.fase) + '</td><td>' + stHtml(p.estado) + '</td><td>' + progHtml(l.filter(a => a.estado === 'Listo').length, l.length) + '</td><td>' + fechaHtml(p.fechaCompromiso, proyVencido(p)) + '</td></tr>';
+    }).join('') : '<tr><td colspan="7"><div class="empty">' + (q || fm ? 'Ningún proyecto ni quick win coincide con el filtro' : 'Aún no hay proyectos ni quick wins') + '</div></td></tr>') +
     '</tbody></table></div>';
 }
 // Cronograma de quick wins: un grupo por quick win con sus actividades (misma lógica que Integración Financiera)
@@ -1810,18 +1825,18 @@ function pCrono(lista) {
   const grupos = lista.map(p => [p.codigo + ' · ' + p.nombre, actividadesDe(p.codigo).slice().sort(ordenFecha),
     '<span class="code" onclick="event.stopPropagation();abrirProyecto(\'' + jsq(p.codigo) + '\')" style="cursor:pointer">' + esc(p.codigo) + '</span><span class="n">' + esc(p.nombre) + '</span>']).filter(g => g[1].length);
   const sinActs = lista.length - grupos.length;
-  return cronoGantt(grupos, { id: 'ganttP', hoyId: 'gTodayP', titulo: 'Quick win / actividad', corto: a => a.codigo.replace(/^QW-\d+-/, '') }) +
-    (sinActs ? '<p class="muted" style="font-size:12px;margin-top:6px">' + sinActs + ' quick win' + (sinActs === 1 ? '' : 's') + ' sin actividades no aparece' + (sinActs === 1 ? '' : 'n') + ' en el cronograma.</p>' : '');
+  return cronoGantt(grupos, { id: 'ganttP', hoyId: 'gTodayP', titulo: 'Proyecto / actividad', corto: a => a.codigo.slice(String(a.proyecto).length + 1) }) +
+    (sinActs ? '<p class="muted" style="font-size:12px;margin-top:6px">' + (sinActs === 1 ? '1 proyecto o quick win sin actividades no aparece' : sinActs + ' proyectos o quick wins sin actividades no aparecen') + ' en el cronograma.</p>' : '');
 }
 // Matriz de quick wins: quick win × fase de la actividad, con listas / total
 function pMatriz(lista) {
   const acts = lista.flatMap(p => actividadesDe(p.codigo));
-  if (!acts.length) return '<div class="card empty">Los quick wins filtrados aún no tienen actividades</div>';
+  if (!acts.length) return '<div class="card empty">Los proyectos y quick wins filtrados aún no tienen actividades</div>';
   const fases = EA_FASES.filter(f => acts.some(a => a.fase === f));
   if (acts.some(a => !EA_FASES.includes(a.fase))) fases.push('Sin fase');
   return matrizAvance({
     id: 'matrizP',
-    titulo: 'Quick win \\ Fase',
+    titulo: 'Proyecto \\ Fase',
     filas: lista.map(p => ({ clave: p.codigo, titulo: p.codigo + ' ' + p.nombre, onclick: 'abrirProyecto(\'' + jsq(p.codigo) + '\')', html: '<span class="code">' + esc(p.codigo) + '</span> ' + esc(p.nombre) })),
     columnas: fases,
     celda: (cod, f) => actividadesDe(cod).filter(a => (EA_FASES.includes(a.fase) ? a.fase : 'Sin fase') === f)
@@ -2112,12 +2127,13 @@ function panelProyecto(cod) {
   const li = acts.filter(a => a.estado === 'Listo').length;
   const c = jsq(cod);
   const campo = (k, lbl, ph) => '<label class="field"><span>' + lbl + '</span><textarea class="textarea" placeholder="' + esc(ph || '') + '" onchange="guardarProyecto(\'' + c + '\',\'' + k + '\',this.value)">' + esc(p[k] || '') + '</textarea></label>';
-  let h = '<div class="sp-head"><div class="sp-top"><span class="code">' + esc(cod) + '</span><span class="muted" style="font-size:12px">' + (p.tipo === 'foco' ? 'Proyecto' : 'Quick win') + '</span><span class="grow"></span>' + BTN_X + '</div>' +
+  const esIF = esProyectoIF(cod);
+  let h = '<div class="sp-head"><div class="sp-top"><span class="code">' + esc(cod) + '</span><span class="muted" style="font-size:12px">' + (p.tipo === 'foco' ? 'Proyecto' + (p.frente && !esIF ? ' · frente ' + esc((EA.frentes[p.frente] || {}).nombre || p.frente) : '') : 'Quick win') + '</span><span class="grow"></span>' + BTN_X + '</div>' +
     '<input class="sp-title" value="' + esc(p.nombre) + '" aria-label="Nombre del proyecto" onchange="guardarProyecto(\'' + c + '\',\'nombre\',this.value)">' +
     progHtml(li, acts.length) + '</div><div class="sp-body">';
   if (p.revisar) h += '<div class="banner">⚠ <div><b>Revisar:</b> ' + esc(p.motivoRevisar || 'dato pendiente de validar') + '. La marca desaparece al guardar cualquier cambio.</div></div>';
   h += '<div class="grid3 wide1">' +
-    (p.tipo === 'transversal' ? '<label class="field"><span>Fase</span><select class="select" onchange="guardarProyecto(\'' + c + '\',\'fase\',this.value)">' + EA_FASES.map(f => opt(f, f, p.fase)).join('') + '</select></label>'
+    (!esIF ? '<label class="field"><span>Fase</span><select class="select" id="fichaFase" onchange="guardarProyecto(\'' + c + '\',\'fase\',this.value)">' + (p.fase ? '' : '<option value="" selected disabled>— Elegir —</option>') + EA_FASES.map(f => opt(f, f, p.fase)).join('') + '</select></label>'
       : '<label class="field"><span>Frente</span><input class="input" readonly value="' + esc((EA.frentes[p.frente] || {}).nombre || p.frente) + '"></label>') +
     '<label class="field"><span>Estado</span><select class="select" onchange="guardarProyecto(\'' + c + '\',\'estado\',this.value)">' + EA_ESTADOS.map(e => opt(e, e, p.estado)).join('') + '</select></label>' +
     '<label class="field"><span>Fecha compromiso</span><input class="input" type="date" value="' + esc(p.fechaCompromiso || '') + '" onchange="guardarProyecto(\'' + c + '\',\'fechaCompromiso\',this.value)"></label></div>';
@@ -2133,9 +2149,11 @@ function panelProyecto(cod) {
       (qw.length ? qw.map(q => { const l = actividadesDe(q.codigo); const li2 = l.filter(a => a.estado === 'Listo').length;
         return '<div class="chk-item" style="grid-template-columns:1fr auto;cursor:pointer" onclick="abrirProyecto(\'' + jsq(q.codigo) + '\')"><div><div class="nm">' + esc(q.nombre) + '</div><div class="meta"><span class="mono">' + esc(q.codigo) + '</span>' + faseHtml(q.fase) + '</div></div><div class="right">' + stHtml(q.estado) + '<span class="prog-txt">' + li2 + '/' + l.length + ' listas</span></div></div>'; }).join('')
         : '<div class="empty">No hay quick wins relacionados.</div>') + '</div>';
-    h += '<div class="banner info">ℹ Las ' + acts.length + ' actividades de este proyecto se gestionan en la sección <b style="margin:0 3px">Integración Financiera</b>, por línea y razón social.</div>' +
-      '<button class="btn" onclick="cerrarPanel();setSection(\'integracion\')">Ir a Integración Financiera →</button>';
-    return h + '</div>';
+    if (esIF) {
+      h += '<div class="banner info">ℹ Las ' + acts.length + ' actividades de este proyecto se gestionan en la sección <b style="margin:0 3px">Integración Financiera</b>, por línea y razón social.</div>' +
+        '<button class="btn" onclick="cerrarPanel();setSection(\'integracion\')">Ir a Integración Financiera →</button>';
+      return h + '</div>';
+    }
   }
   h += '<div class="sp-sec"><span>Actividades · ' + li + '/' + acts.length + '</span></div><div class="chk">' +
     (acts.length ? acts.map(a => {
@@ -2148,7 +2166,7 @@ function panelProyecto(cod) {
     '<input class="input" id="naNombre" placeholder="Nombre de la actividad">' +
     '<div class="grid3"><label class="field"><span>Responsable</span><input class="input" id="naResp" list="dlEquipo" placeholder="Nombre"></label>' +
     '<label class="field"><span>Fecha compromiso</span><input class="input" type="date" id="naFecha"></label>' +
-    '<label class="field"><span>Fase</span><select class="select" id="naFase">' + EA_FASES.map(f => opt(f, f, p.fase)).join('') + '</select></label></div>' +
+    '<label class="field"><span>Fase</span><select class="select" id="naFase">' + EA_FASES.map(f => opt(f, f, p.fase || EA_FASES[0])).join('') + '</select></label></div>' +
     '<div style="display:flex;justify-content:flex-end"><button class="btn btn-pri btn-sm" id="naBtn" onclick="crearActividadTransversal(\'' + c + '\')">Agregar actividad</button></div></div>' +
     datalistEquipo();
   return h + '</div>';
@@ -2161,6 +2179,8 @@ async function guardarProyecto(cod, campo, valor) {
   if (campo === 'proyectoRelacionado') valor = (valor === '__T' || !valor) ? null : valor;
   if (campo === 'nombre' && !String(valor).trim()) { toast('El nombre no puede quedar vacío.', true); refrescarPanel(); return; }
   const v = campo === 'nombre' ? String(valor).trim() : valor;
+  // La ficha no se redibuja mientras el selector tiene el foco: el formulario de nueva actividad toma la fase nueva de una vez
+  if (campo === 'fase') { const nf = document.getElementById('naFase'); if (nf && EA_FASES.includes(v)) nf.value = v; }
   await intentar(() => eaActualizarProyecto(cod, { [campo]: v }), 'Guardado', { col: COL.proyectos, codigo: cod, campos: { [campo]: v } });
 }
 async function checkActividad(cod, marcado) {
@@ -2188,7 +2208,7 @@ function panelActividad(cod) {
   const a = EA.actividades[cod];
   if (!a) return '<div class="sp-head"><div class="sp-top"><span class="grow"></span>' + BTN_X + '</div></div><div class="sp-body empty">La actividad ya no existe.</div>';
   const p = EA.proyectos[a.proyecto] || {};
-  const foco = p.tipo === 'foco';
+  const foco = esProyectoIF(a.proyecto);   // solo Integración Financiera usa línea, razón social y tipo
   const c = jsq(cod);
   const inp = (k, lbl, type, extra) => '<label class="field"><span>' + lbl + '</span><input class="input" type="' + (type || 'text') + '" value="' + esc(a[k] || '') + '" onchange="guardarActividad(\'' + c + '\',\'' + k + '\',this.value)" ' + (extra || '') + '></label>';
   const ta = (k, lbl, ph) => '<label class="field"><span>' + lbl + '</span><textarea class="textarea" placeholder="' + esc(ph || '') + '" onchange="guardarActividad(\'' + c + '\',\'' + k + '\',this.value)">' + esc(a[k] || '') + '</textarea></label>';
@@ -2234,7 +2254,7 @@ function panelNuevoProyecto() {
   let h = '<div class="sp-head"><div class="sp-top"><b style="font-size:16px">' + (t === 'transversal' ? 'Nuevo quick win' : t === 'foco' ? 'Nuevo proyecto' : 'Crear') + '</b><span class="grow"></span>' + BTN_X + '</div><div class="muted" style="font-size:12px">El código se asigna automáticamente al crear.</div></div><div class="sp-body">';
   h += '<div class="field"><span>1 · ¿Qué vas a crear?</span><div class="tipo-opts">' +
     '<label class="' + (t === 'transversal' ? 'on' : '') + '"><input type="radio" name="npTipo" ' + (t === 'transversal' ? 'checked' : '') + ' onchange="npTipo(\'transversal\')"><b>⚡ Quick win</b><small>Mejora puntual, ligada a un proyecto o transversal · se sigue por fases · código QW-000</small></label>' +
-    '<label class="' + (t === 'foco' ? 'on' : '') + '"><input type="radio" name="npTipo" ' + (t === 'foco' ? 'checked' : '') + ' onchange="npTipo(\'foco\')"><b>📁 Proyecto</b><small>Proyecto grande que agrupa quick wins · se sigue por líneas · código GEN-XXX</small></label></div></div>';
+    '<label class="' + (t === 'foco' ? 'on' : '') + '"><input type="radio" name="npTipo" ' + (t === 'foco' ? 'checked' : '') + ' onchange="npTipo(\'foco\')"><b>📁 Proyecto</b><small>Proyecto que puede agrupar quick wins · se sigue por fases · código GEN-XXX</small></label></div></div>';
   if (!t) return h + '<div class="banner info">ℹ Elige una opción para ver los campos.</div></div>';
   h += '<div class="sp-sec" style="margin-top:0"><span>2 · Datos ' + (t === 'transversal' ? 'del quick win' : 'del proyecto') + '</span></div>';
   h += '<label class="field"><span>Nombre *</span><input class="input" id="npNombre" placeholder="' + (t === 'transversal' ? 'Nombre del quick win' : 'Nombre del proyecto') + '"></label>';
@@ -2245,7 +2265,8 @@ function panelNuevoProyecto() {
   } else {
     h += '<div class="field"><span>Frente *</span><div class="fr-opt">' + (frentes.length ? frentes.map(f => '<label class="' + (f.usado ? 'dis' : '') + '"><input type="radio" name="npFrente" value="' + esc(f.codigo) + '" ' + (f.usado ? 'disabled' : '') + '><span class="code">' + esc(f.codigo) + '</span>' + esc(f.nombre) + (f.usado ? ' <span class="muted">· ya tiene ' + esc(f.proyecto) + '</span>' : '') + '</label>').join('') : '<span class="muted">No hay frentes; crea uno abajo.</span>') + '</div></div>' +
       '<div class="addbox"><div class="sp-sec" style="margin:0"><span>Crear frente</span></div><div class="grid3"><input class="input mono" id="nfCod" maxlength="3" placeholder="COD" style="text-transform:uppercase"><input class="input" id="nfNom" placeholder="Nombre del frente" style="grid-column:span 2"></div><div style="display:flex;justify-content:flex-end"><button class="btn btn-sm" onclick="crearFrenteUI()">Crear frente</button></div></div>' +
-      '<label class="field"><span>Fecha compromiso *</span><input class="input" type="date" id="npFecha"></label>';
+      '<div class="grid2"><label class="field"><span>Fase *</span><select class="select" id="npFase">' + EA_FASES.map(f => opt(f, f, EA_FASES[0])).join('') + '</select></label>' +
+      '<label class="field"><span>Fecha compromiso *</span><input class="input" type="date" id="npFecha"></label></div>';
   }
   h += '<label class="field"><span>Descripción</span><textarea class="textarea" id="npDesc"></textarea></label>' +
     '<label class="field"><span>Objetivo</span><textarea class="textarea" id="npObj"></textarea></label>' +
@@ -2281,13 +2302,13 @@ async function crearProyectoUI() {
     if (!m) { toast('Elige el proyecto relacionado o "Transversal (sin proyecto)".', true); document.getElementById('npMadre').focus(); return; }
     data.proyectoRelacionado = m === '__T' ? null : m;
   }
-  else { const f = document.querySelector('input[name=npFrente]:checked'); data.frente = f ? f.value : ''; }
+  else { const f = document.querySelector('input[name=npFrente]:checked'); data.frente = f ? f.value : ''; data.fase = document.getElementById('npFase').value; }
   const b = document.getElementById('npBtn'); b.disabled = true;
   const cod = await intentar(() => eaCrearProyecto(data), null, c => ({ col: COL.proyectos, codigo: c }));
   b.disabled = false;
   if (cod) {
     toast((tipo === 'transversal' ? 'Quick win ' : 'Proyecto ') + cod + ' creado');
-    if (tipo === 'transversal' && UI.seccion !== 'proyectos') setSection('proyectos');
+    if (UI.seccion !== 'proyectos') setSection('proyectos');
     setTimeout(() => abrirProyecto(cod), 150);
   }
 }
