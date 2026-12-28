@@ -558,6 +558,23 @@ body{background:var(--berenjena);}
 /* Proyecto listado junto a los quick wins (update-ea-proyectos-generales) */
 .tipo-tag{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:10px;font-size:10.5px;font-weight:600;letter-spacing:.02em;background:#F1ECF3;color:#4A2350;vertical-align:1px;}
 
+/* ELIMINAR (update-ea-eliminar) */
+.zona-peligro{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);display:flex;justify-content:flex-end;}
+.btn-peligro{color:#B42318;border-color:#F0B8B3;background:#fff;}
+.btn-peligro:hover{background:#FDEDEC;border-color:#B42318;}
+.btn-peligro-solido{background:#B42318;border-color:#B42318;color:#fff;font-weight:600;}
+.btn-peligro-solido:hover{background:#8F1C13;}
+.btn-peligro-solido[disabled]{opacity:.6;cursor:not-allowed;}
+.btn-peligro:focus-visible,.btn-peligro-solido:focus-visible,#confNo:focus-visible{outline:2px solid #FFB330;outline-offset:2px;}
+.confirmar{position:fixed;inset:0;z-index:10000;background:rgba(49,19,55,.55);display:flex;align-items:center;justify-content:center;padding:16px;}
+.conf-caja{background:#fff;border-radius:14px;max-width:460px;width:100%;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(49,19,55,.35);border-top:4px solid #B42318;}
+.conf-caja h3{font-family:'Raleway',sans-serif;font-size:18px;font-weight:700;color:var(--ink);margin:0;}
+.conf-nom{font-size:14px;font-weight:500;color:var(--ink);margin:4px 0 12px;}
+.conf-txt{font-size:13px;line-height:1.5;color:var(--ink-2);}
+.conf-txt p{margin:0 0 6px;} .conf-txt ul{margin:0 0 10px;padding-left:18px;}
+.conf-aviso{color:#B42318 !important;font-weight:500;}
+.conf-btns{display:flex;justify-content:flex-end;gap:10px;margin-top:16px;}
+
 @media (max-width:760px){
   .header{padding:0 16px;height:auto;min-height:60px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px;}
   .header-sub,.user-chip,.header-badge{display:none;}
@@ -793,7 +810,7 @@ function iniciarListeners() {
   const onErr = (k) => (e) => {
     console.warn('[Génesis] Error de lectura', k, e);
     loading.style.display = 'none';
-    if (typeof avisoGuardado === 'function') avisoGuardado('error', 'No se pudieron leer los datos (' + k + '). ' + mensajeErrorFirebase(e), () => iniciarListeners());
+    if (typeof avisoGuardado === 'function') avisoGuardado('error', 'No se pudieron leer los datos (' + k + '). ' + mensajeErrorFirebase(e, 'leer'), () => iniciarListeners());
     else toast('No se pudieron cargar los datos (' + k + ').', true);
   };
 
@@ -946,7 +963,8 @@ const EVENTOS = {
   CAMBIO_FASE:      'cambio_fase',
   CAMBIO_PROYECTO:  'cambio_proyecto',
   COMENTARIO:       'comentario',
-  MIGRACION:        'migracion'
+  MIGRACION:        'migracion',
+  PROYECTO_ELIMINADO: 'proyecto_eliminado'
 };
 
 function _eventoDoc(tipo, codigo, detalle) {
@@ -1144,7 +1162,7 @@ async function eaActualizarActividad(codigo, cambios) {
   const ref = db.collection(COL.actividades).doc(codigo);
   const c = _limpiarCambios(cambios);
   if (c.estado !== undefined && !EA_ESTADOS.includes(c.estado)) throw new Error('Estado no válido.');
-  return db.runTransaction(async tx => {
+  return _conEliminado(ref, 'La actividad ' + codigo, () => db.runTransaction(async tx => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new Error('La actividad ' + codigo + ' no existe.');
     const prev = snap.data();
@@ -1157,7 +1175,7 @@ async function eaActualizarActividad(codigo, cambios) {
     c.revisar = false; c.motivoRevisar = '';
     c.actualizadoPor = _usuario.email; c.actualizadoEn = FV.serverTimestamp();
     tx.update(ref, c);
-  });
+  }));
 }
 
 async function eaActualizarProyecto(codigo, cambios) {
@@ -1165,7 +1183,7 @@ async function eaActualizarProyecto(codigo, cambios) {
   const c = _limpiarCambios(cambios);
   if (c.estado !== undefined && !EA_ESTADOS.includes(c.estado)) throw new Error('Estado no válido.');
   if (c.fase !== undefined && c.fase !== null && !EA_FASES.includes(c.fase)) throw new Error('Fase no válida.');
-  return db.runTransaction(async tx => {
+  return _conEliminado(ref, 'El registro ' + codigo, () => db.runTransaction(async tx => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new Error('El proyecto ' + codigo + ' no existe.');
     const prev = snap.data();
@@ -1193,7 +1211,7 @@ async function eaActualizarProyecto(codigo, cambios) {
     c.revisar = false; c.motivoRevisar = '';
     c.actualizadoPor = _usuario.email; c.actualizadoEn = FV.serverTimestamp();
     tx.update(ref, c);
-  });
+  }));
 }
 
 // ══════════════════════════════════════════════
@@ -1243,9 +1261,89 @@ async function eaCrearFrente(codigo, nombre) {
   });
 }
 
+// ══════════════════════════════════════════════
+// ELIMINAR (update-ea-eliminar): proyecto o quick win con sus actividades y comentarios.
+// Integración Financiera está protegida. Los quick wins relacionados quedan como transversales.
+// Los códigos eliminados no se reutilizan (los contadores no retroceden).
+// Las reglas solo permiten borrar actividades y comentarios cuyo proyecto/actividad
+// desaparece en la misma escritura, así que el orden de los lotes importa.
+// ══════════════════════════════════════════════
+const ELIM_LOTE = 15; // actividades por lote: mantiene las verificaciones de reglas bajo su límite por escritura
+
+// Si una escritura falla porque otra persona eliminó el registro, las reglas responden "sin permiso"
+// (no hay datos que evaluar). Se traduce a un mensaje claro.
+async function _conEliminado(ref, etiqueta, fn) {
+  try { return await fn(); } catch (e) { return _siFueEliminado(e, ref, etiqueta); }
+}
+async function _siFueEliminado(e, ref, etiqueta) {
+  if (!e || (e.code || '').replace('firestore/', '') !== 'permission-denied') throw e;
+  let existe = true;
+  try { existe = (await ref.get({ source: 'server' })).exists; } catch (_) { throw e; }
+  if (existe) throw e;
+  throw new Error(etiqueta + ' ya fue eliminado por otra persona.');
+}
+
+async function eaResumenEliminacion(cod) {
+  const S = { source: 'server' };
+  const acts = await db.collection(COL.actividades).where('proyecto', '==', cod).get(S);
+  const ids = acts.docs.map(d => d.id);
+  let comentarios = 0;
+  for (let i = 0; i < ids.length; i += 30) {
+    const c = await db.collection(COL.comentarios).where('actividad', 'in', ids.slice(i, i + 30)).get(S);
+    comentarios += c.size;
+  }
+  const qws = await db.collection(COL.proyectos).where('proyectoRelacionado', '==', cod).get(S);
+  return { actividades: ids.length, comentarios, quickWins: qws.docs.map(d => d.id) };
+}
+
+async function eaEliminarProyecto(cod) {
+  if (!_usuario) throw new Error('Inicia sesión para eliminar.');
+  if (esProyectoIF(cod)) throw new Error('Integración Financiera no se puede eliminar.');
+  const S = { source: 'server' };
+  const ref = db.collection(COL.proyectos).doc(cod);
+  const snap = await ref.get(S);
+  const p = snap.exists ? snap.data() : null;
+  const total = { actividades: 0, comentarios: 0, quickWins: 0 };
+  let proyectoBorrado = !p;
+  // Varias pasadas: si alguien creó una actividad justo antes del borrado, la siguiente pasada la recoge
+  for (let pasada = 0; pasada < 4; pasada++) {
+    const acts = (await db.collection(COL.actividades).where('proyecto', '==', cod).get(S)).docs;
+    const qws = proyectoBorrado ? [] : (await db.collection(COL.proyectos).where('proyectoRelacionado', '==', cod).get(S)).docs;
+    if (proyectoBorrado && !acts.length) break;
+    const coms = {};
+    for (let i = 0; i < acts.length; i += 30) {
+      const ids = acts.slice(i, i + 30).map(d => d.id);
+      (await db.collection(COL.comentarios).where('actividad', 'in', ids).get(S)).docs.forEach(c => { (coms[c.data().actividad] = coms[c.data().actividad] || []).push(c.ref); });
+    }
+    const grupos = [];
+    for (let i = 0; i < acts.length; i += ELIM_LOTE) grupos.push(acts.slice(i, i + ELIM_LOTE));
+    if (!grupos.length) grupos.push([]);
+    for (let g = 0; g < grupos.length; g++) {
+      const b = db.batch();
+      if (!proyectoBorrado && g === 0) {
+        // El proyecto va en el primer lote: sin él, las reglas no dejan borrar sus actividades
+        b.delete(ref);
+        qws.forEach(q => b.update(q.ref, { proyectoRelacionado: null, actualizadoPor: _usuario.email, actualizadoEn: FV.serverTimestamp() }));
+        b.set(db.collection(COL.feed).doc(), _eventoDoc(EVENTOS.PROYECTO_ELIMINADO, cod, String(p.nombre || '') + ' · ' + (p.tipo === 'foco' ? 'proyecto' : 'quick win')));
+        total.quickWins = qws.length;
+      }
+      grupos[g].forEach(a => {
+        b.delete(a.ref); total.actividades++;
+        (coms[a.id] || []).forEach(c => { b.delete(c); total.comentarios++; });
+      });
+      try { await b.commit(); }
+      catch (e) { if (g === 0 && !proyectoBorrado) await _siFueEliminado(e, ref, 'El ' + (p && p.tipo === 'foco' ? 'proyecto ' : 'quick win ') + cod); throw e; }
+      if (g === 0) proyectoBorrado = true;
+    }
+  }
+  if (!p && !total.actividades) throw new Error('El proyecto ' + cod + ' ya no existe.');
+  return total;
+}
+
 function eaFrentesDisponibles() {
-  // Para el formulario de nuevo proyecto foco: los usados se muestran deshabilitados
-  return Object.entries(EA.frentes)
+  // Para el formulario de nuevo proyecto foco: los usados se muestran deshabilitados.
+  // Un frente cuyo proyecto se eliminó no se ofrece: su código GEN-XXX no se reutiliza.
+  return Object.entries(EA.frentes).filter(([, f]) => !f.proyecto || EA.proyectos[f.proyecto])
     .map(([codigo, f]) => ({ codigo, nombre: f.nombre, usado: !!f.proyecto, proyecto: f.proyecto || null }))
     .sort((a, b) => a.codigo.localeCompare(b.codigo));
 }
@@ -1320,10 +1418,10 @@ function cancelarMigracion() {
   document.getElementById('migConfirm').classList.remove('visible');
 }
 
-function mensajeErrorFirebase(e) {
+function mensajeErrorFirebase(e, accion) {
   const c = (e && e.code || '').replace('firestore/', '');
   const M = {
-    'permission-denied': 'Tu usuario no tiene permiso para guardar este cambio.',
+    'permission-denied': accion === 'leer' ? 'Tu usuario no tiene permiso para ver estos datos; avisa a Administración.' : 'Tu usuario no tiene permiso para guardar este cambio.',
     'unavailable': 'No hay conexión con la base de datos.',
     'deadline-exceeded': 'La base de datos tardó demasiado en responder.',
     'aborted': 'Otra persona estaba guardando lo mismo; vuelve a intentarlo.',
@@ -1396,7 +1494,7 @@ function setSection(sec) {
 const UI = {
   seccion: 'dashboard',
   busqueda: '',
-  filtroMadre: '',          // '' todos | '__T' transversal | código de proyecto
+  despliegue: '',           // Proyectos: '' todo | 'P' proyectos | 'Q' quick wins
   kbProyecto: 'QW',          // 'QW' | 'ALL' | código de proyecto
   kbResp: '',
   kbVencidas: false,
@@ -1565,6 +1663,7 @@ async function verificarGuardado(v) {
   let snap;
   try { snap = await ref.get({ source: 'server' }); }
   catch (e) { return { ok: false, motivo: 'No se pudo comprobar en el servidor. ' + mensajeErrorFirebase(e) }; }
+  if (v.eliminado) return snap.exists ? { ok: false, motivo: 'El registro ' + v.codigo + ' sigue en la base de datos.' } : { ok: true };
   if (!snap.exists) return { ok: false, motivo: 'El registro ' + v.codigo + ' no está en la base de datos.' };
   if (!v.campos) return { ok: true };
   const d = snap.data();
@@ -1659,8 +1758,8 @@ function renderTodo() {
 // ══════════════════════════════════════════════
 // DASHBOARD
 // ══════════════════════════════════════════════
-const ICON_EVT = { proyecto_creado: '📁', actividad_creada: '➕', cambio_estado: '🔄', cambio_fase: '🧭', cambio_proyecto: '🏷️', comentario: '💬', migracion: '📥' };
-const TXT_EVT = { proyecto_creado: 'creó el proyecto', actividad_creada: 'creó la actividad', cambio_estado: 'cambió el estado de', cambio_fase: 'cambió la fase de', cambio_proyecto: 'cambió el proyecto de', comentario: 'comentó en', migracion: 'cargó los datos de Notion' };
+const ICON_EVT = { proyecto_creado: '📁', actividad_creada: '➕', cambio_estado: '🔄', cambio_fase: '🧭', cambio_proyecto: '🏷️', comentario: '💬', migracion: '📥', proyecto_eliminado: '🗑️' };
+const TXT_EVT = { proyecto_creado: 'creó el proyecto', actividad_creada: 'creó la actividad', cambio_estado: 'cambió el estado de', cambio_fase: 'cambió la fase de', cambio_proyecto: 'cambió el proyecto de', comentario: 'comentó en', migracion: 'cargó los datos de Notion', proyecto_eliminado: 'eliminó' };
 
 function renderDashboard() {
   const el = document.getElementById('sec-dashboard');
@@ -1788,9 +1887,9 @@ function irALinea(l) { UI.ifF = { linea: l, razon: '', estado: '', lider: '' }; 
 function renderProyectos() {
   const el = document.getElementById('sec-proyectos');
   const q = UI.busqueda.trim().toLowerCase();
-  const fm = UI.filtroMadre;
+  const fm = UI.despliegue;
   const lista = proyectosLista().filter(p => !q || p.codigo.toLowerCase().includes(q) || p.nombre.toLowerCase().includes(q))
-    .filter(p => !fm || (fm === '__T' ? (p.tipo === 'transversal' && !EA.proyectos[p.proyectoRelacionado]) : (p.proyectoRelacionado === fm || p.codigo === fm)));
+    .filter(p => !fm || (fm === 'P' ? p.tipo === 'foco' : p.tipo === 'transversal'));
   const foco = proyectoFoco();
   if (!['tabla', 'crono', 'matriz'].includes(UI.pVista)) UI.pVista = 'tabla';
   let h = '<div class="page-head"><div><h2>Proyectos y quick wins</h2><p>Proyectos del área y quick wins con el proyecto al que pertenecen · clic para ver su ficha</p></div>' +
@@ -1799,7 +1898,7 @@ function renderProyectos() {
     [['tabla', 'Tabla'], ['crono', 'Cronograma'], ['matriz', 'Matriz']].map(([k, t]) => '<button role="tab" aria-selected="' + (UI.pVista === k) + '" class="' + (UI.pVista === k ? 'on' : '') + '" onclick="pVista(\'' + k + '\')">' + t + '</button>').join('') + '</div>' +
     '<div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>' +
     '<input class="input" id="buscarProy" placeholder="Buscar por código o nombre" value="' + esc(UI.busqueda) + '" oninput="buscarProyectos(this.value)"></div>' +
-    '<select class="select" id="filtroMadre" aria-label="Proyecto relacionado" onchange="filtrarMadre(this.value)">' + opt('', 'Todos los proyectos', fm) + proyectosMadre().map(m => opt(m.codigo, m.nombre, fm)).join('') + opt('__T', 'Quick wins transversales', fm) + '</select>' +
+    '<select class="select" id="despliegue" aria-label="Desplegar por" onchange="desplegarPor(this.value)">' + '<option value=""' + (fm ? '' : ' selected') + '>Desplegar por…</option>' + opt('P', 'Proyectos', fm) + opt('Q', 'Quick wins', fm) + '</select>' +
     (foco ? '<span class="grow"></span><button class="btn btn-sm" onclick="setSection(\'integracion\')">Ver ' + esc(foco.nombre) + ' →</button>' : '') + '</div>';
   const vacio = '<div class="card empty">' + (q || fm ? 'Ningún proyecto ni quick win coincide con el filtro' : 'Aún no hay proyectos ni quick wins') + '</div>';
   if (UI.pVista === 'crono') h += lista.length ? pCrono(lista) : vacio;
@@ -1842,7 +1941,7 @@ function pMatriz(lista) {
     celda: (cod, f) => actividadesDe(cod).filter(a => (EA_FASES.includes(a.fase) ? a.fase : 'Sin fase') === f)
   });
 }
-function filtrarMadre(v) { UI.filtroMadre = v; renderProyectos(); }
+function desplegarPor(v) { UI.despliegue = v; renderProyectos(); }
 function buscarProyectos(v) {
   UI.busqueda = v;
   renderProyectos();
@@ -2169,6 +2268,8 @@ function panelProyecto(cod) {
     '<label class="field"><span>Fase</span><select class="select" id="naFase">' + EA_FASES.map(f => opt(f, f, p.fase || EA_FASES[0])).join('') + '</select></label></div>' +
     '<div style="display:flex;justify-content:flex-end"><button class="btn btn-pri btn-sm" id="naBtn" onclick="crearActividadTransversal(\'' + c + '\')">Agregar actividad</button></div></div>' +
     datalistEquipo();
+  // Eliminar (update-ea-eliminar): todo el equipo, excepto Integración Financiera
+  h += '<div class="zona-peligro"><button class="btn btn-peligro" id="btnEliminar" onclick="pedirEliminar(\'' + c + '\')">🗑 Eliminar ' + (p.tipo === 'foco' ? 'proyecto' : 'quick win') + '</button></div>';
   return h + '</div>';
 }
 function datalistEquipo() {
@@ -2335,7 +2436,11 @@ async function crearActividadFocoUI(pcod) {
   if (cod) { toast('Actividad ' + cod + ' creada'); setTimeout(() => abrirActividad(cod), 150); }
 }
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && UI.panel) cerrarPanel(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('confirmar')) { cerrarConfirmar(); return; }
+  if (UI.panel) cerrarPanel();
+});
 
 // ══════════════════════════════════════════════
 // MODO DEMO (barra)
@@ -2502,6 +2607,63 @@ async function descargarRespaldo(formato) {
     _respEstado('No se pudo generar el respaldo. ' + (e && e.code ? mensajeErrorFirebase(e) : (e && e.message) || ''), 'error');
   } finally {
     _respOcupado = false; _respBotones(true);
+  }
+}
+
+
+// ══════════════════════════════════════════════
+// ELIMINAR PROYECTO O QUICK WIN (update-ea-eliminar)
+// Confirmación dentro de la página (sin ventanas del navegador), con el detalle de lo que se va a borrar.
+// ══════════════════════════════════════════════
+let _elimOcupado = false;
+function cerrarConfirmar() {
+  if (_elimOcupado) return;
+  const m = document.getElementById('confirmar'); if (m) m.remove();
+  const b = document.getElementById('btnEliminar'); if (b) b.focus();
+}
+async function pedirEliminar(cod) {
+  const p = EA.proyectos[cod]; if (!p) return;
+  if (esProyectoIF(cod)) { toast('Integración Financiera no se puede eliminar.', true); return; }
+  cerrarConfirmar();
+  const tipo = p.tipo === 'foco' ? 'proyecto' : 'quick win';
+  const m = document.createElement('div');
+  m.id = 'confirmar'; m.className = 'confirmar';
+  m.setAttribute('role', 'alertdialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'confTit'); m.setAttribute('aria-describedby', 'confTxt');
+  m.innerHTML = '<div class="conf-caja"><h3 id="confTit">¿Eliminar el ' + tipo + ' ' + esc(cod) + '?</h3>' +
+    '<p class="conf-nom">' + esc(p.nombre) + '</p><div id="confTxt" class="conf-txt">Revisando qué se va a eliminar…</div>' +
+    '<div class="conf-btns"><button class="btn" id="confNo" onclick="cerrarConfirmar()">Cancelar</button>' +
+    '<button class="btn btn-peligro-solido" id="confSi" disabled onclick="confirmarEliminar(\'' + jsq(cod) + '\')">Eliminar definitivamente</button></div></div>';
+  m.addEventListener('click', e => { if (e.target === m) cerrarConfirmar(); });
+  document.body.appendChild(m);
+  document.getElementById('confNo').focus();
+  let r;
+  try { r = await eaResumenEliminacion(cod); }
+  catch (e) { const t = document.getElementById('confTxt'); if (t) t.textContent = 'No se pudo revisar el ' + tipo + '. ' + mensajeErrorFirebase(e, 'leer'); return; }
+  const t = document.getElementById('confTxt'); if (!t) return;
+  const pl = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
+  const items = ['<li>El ' + tipo + ' y su ficha</li>',
+    '<li>' + pl(r.actividades, 'actividad', 'actividades') + '</li>',
+    '<li>' + pl(r.comentarios, 'comentario', 'comentarios') + '</li>'];
+  t.innerHTML = '<p>Se eliminará definitivamente:</p><ul>' + items.join('') + '</ul>' +
+    (r.quickWins.length ? '<p>' + (r.quickWins.length === 1 ? 'El quick win ' : 'Los quick wins ') + '<b>' + r.quickWins.map(esc).join(', ') + '</b> ' + (r.quickWins.length === 1 ? 'quedará' : 'quedarán') + ' como transversal' + (r.quickWins.length === 1 ? '' : 'es') + ' (no se eliminan).</p>' : '') +
+    '<p class="conf-aviso">Esta acción no se puede deshacer. Si tienes dudas, primero exporta un respaldo.</p>';
+  const si = document.getElementById('confSi'); if (si) si.disabled = false;
+}
+async function confirmarEliminar(cod) {
+  if (_elimOcupado) return;
+  const p = EA.proyectos[cod]; const tipo = p && p.tipo === 'foco' ? 'Proyecto' : 'Quick win';
+  _elimOcupado = true;
+  const si = document.getElementById('confSi'), no = document.getElementById('confNo');
+  if (si) { si.disabled = true; si.textContent = 'Eliminando…'; } if (no) no.disabled = true;
+  const r = await intentar(() => eaEliminarProyecto(cod), null, { col: COL.proyectos, codigo: cod, eliminado: true });
+  _elimOcupado = false;
+  if (r) {
+    cerrarConfirmar();
+    if (UI.panel && UI.panel.codigo === cod) cerrarPanel();
+    const det = [r.actividades ? r.actividades + ' actividad' + (r.actividades === 1 ? '' : 'es') : '', r.comentarios ? r.comentarios + ' comentario' + (r.comentarios === 1 ? '' : 's') : ''].filter(Boolean).join(' y ');
+    toast(tipo + ' ' + cod + ' eliminado' + (det ? ' con ' + det : ''));
+  } else {
+    if (si) { si.disabled = false; si.textContent = 'Eliminar definitivamente'; } if (no) no.disabled = false;
   }
 }
 
